@@ -55,7 +55,7 @@ public final class ExplainRequest {
 
         /**
          * Words or short phrases to look for (at most 50, each at most 6 words / 60 characters).
-         * Each term is sent as its own {@code key_terms} form field. Replaces any terms set before.
+         * They are sent as one {@code key_terms} form field holding a JSON list, so a term may contain a comma. Replaces any terms set before.
          *
          * @param keyTerms the terms, or null to send none
          * @return this builder

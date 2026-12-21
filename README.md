@@ -114,7 +114,7 @@ directly. Optional builder fields are sent only when set:
 | Builder option | Sent as | Notes |
 |---|---|---|
 | `prompt(String)` | `prompt` | The question asked, at most 2000 characters. Returned as `prompt()`; never used for transcription. |
-| `keyTerms(List<String>)` / `keyTerms(String...)` | one `key_terms` field per term | At most 50 terms, each at most 6 words / 60 characters. `keyTerms()` in the result keeps this order. |
+| `keyTerms(List<String>)` / `keyTerms(String...)` | one `key_terms` field holding a JSON list (a term may contain a comma) | At most 50 terms, each at most 6 words / 60 characters. `keyTerms()` in the result keeps this order. |
 | `pauseThresholdMs(int)` | `pause_threshold_ms` | 200 to 5000; the server default is 700. |
 | `countLikeAsFiller(boolean)` | `count_like_as_filler` (`true`/`false`) | Count "like" as a filler; the server default is false. |
 

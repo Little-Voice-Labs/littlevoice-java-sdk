@@ -198,10 +198,22 @@ public final class LittleVoice {
         Multipart form = new Multipart()
                 .file("audio", request.audio)
                 .field("prompt", request.prompt)
-                .fields("key_terms", request.keyTerms)
+                .field("key_terms", keyTermsJson(request.keyTerms))
                 .field("pause_threshold_ms", request.pauseThresholdMs)
                 .field("count_like_as_filler", request.countLikeAsFiller);
         return post("/v1/explain", form, ExplainResult.class);
+    }
+
+    /** Key terms as one JSON list, which the server never splits, so a term may contain a comma; null for none. */
+    static String keyTermsJson(java.util.List<String> terms) {
+        if (terms == null || terms.isEmpty()) {
+            return null;
+        }
+        try {
+            return Json.MAPPER.writeValueAsString(terms);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("could not encode key terms", e);
+        }
     }
 
     /**

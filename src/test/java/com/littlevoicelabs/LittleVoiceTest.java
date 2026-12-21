@@ -158,7 +158,7 @@ class LittleVoiceTest {
     }
 
     @Test
-    void explainSendsAllFieldsWithRepeatedKeyTerms() {
+    void explainSendsAllFieldsWithKeyTermsAsJson() {
         server.reply(200, Fixtures.EXPLAIN);
         client().build().explain(ExplainRequest.builder()
                 .audio(AUDIO, "explanation.webm")
@@ -174,7 +174,7 @@ class LittleVoiceTest {
         assertTrue(r.header("Content-Type").startsWith("multipart/form-data; boundary="));
         assertTrue(r.bodyText().contains("name=\"audio\"; filename=\"explanation.webm\""));
         assertEquals("How did you solve 23 + 18?", r.field("prompt"));
-        assertEquals(List.of("tens", "regroup", "carry the one"), r.fields("key_terms"));
+        assertEquals(List.of("[\"tens\",\"regroup\",\"carry the one\"]"), r.fields("key_terms"));
         assertEquals("900", r.field("pause_threshold_ms"));
         assertEquals("true", r.field("count_like_as_filler"));
     }
@@ -196,8 +196,8 @@ class LittleVoiceTest {
         assertEquals("false", server.last().field("count_like_as_filler"));
         assertTrue(server.last().fields("key_terms").isEmpty());
 
-        lv.explain(ExplainRequest.builder().audio(AUDIO).keyTerms("tens").build());
-        assertEquals(List.of("tens"), server.last().fields("key_terms"));
+        lv.explain(ExplainRequest.builder().audio(AUDIO).keyTerms("tens, ones").build());
+        assertEquals(List.of("[\"tens, ones\"]"), server.last().fields("key_terms"));
         assertNull(server.last().field("count_like_as_filler"));
     }
 
@@ -222,7 +222,7 @@ class LittleVoiceTest {
         ExplainRequest request = b.build();
         terms.add("after build");
         client().build().explain(request);
-        assertEquals(List.of("tens"), server.last().fields("key_terms"));
+        assertEquals(List.of("[\"tens\"]"), server.last().fields("key_terms"));
     }
 
     @Test
