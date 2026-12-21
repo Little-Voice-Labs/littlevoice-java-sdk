@@ -84,6 +84,16 @@ public final class LittleVoice {
         return new Builder();
     }
 
+    /**
+     * The API key this client sends: the builder's {@code apiKey}, else the
+     * {@code LITTLEVOICE_API_KEY} environment variable. Keep it out of logs.
+     *
+     * @return the key, or empty when the client sends none
+     */
+    public Optional<String> apiKey() {
+        return Optional.ofNullable(apiKey);
+    }
+
     /** @return the base URL in use, without a trailing slash */
     public String baseUrl() {
         return baseUrl;

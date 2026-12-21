@@ -70,6 +70,17 @@ class LittleVoiceTest {
     }
 
     @Test
+    void apiKeyAccessor() {
+        assertEquals(java.util.Optional.of("lv_test_abc"),
+                LittleVoice.builder().apiKey("lv_test_abc").build().apiKey());
+        assertEquals(java.util.Optional.of("lv_test_abc"),
+                LittleVoice.builder().apiKey("  lv_test_abc \n").build().apiKey());
+        // An explicit null or blank key means no key, even if LITTLEVOICE_API_KEY is set.
+        assertTrue(LittleVoice.builder().apiKey(null).build().apiKey().isEmpty());
+        assertTrue(LittleVoice.builder().apiKey("   ").build().apiKey().isEmpty());
+    }
+
+    @Test
     void trailingSlashStripped() {
         assertEquals(server.url(), client().build().baseUrl());
     }
