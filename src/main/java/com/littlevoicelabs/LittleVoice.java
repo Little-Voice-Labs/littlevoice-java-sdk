@@ -1,0 +1,503 @@
+package com.littlevoicelabs;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.net.http.HttpTimeoutException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Client for the Little Voice API, which scores children's speech.
+ *
+ * <pre>{@code
+ * LittleVoice lv = LittleVoice.builder().apiKey(System.getenv("LITTLEVOICE_API_KEY")).build();
+ * ScoreResult r = lv.score(ScoreRequest.builder().audio(Path.of("ship.wav")).text("ship").build());
+ * }</pre>
+ *
+ * <p>Instances are thread-safe and meant to be reused. Every method throws an unchecked
+ * {@link LittleVoiceException} subclass on failure; connection errors, timeouts, 408/502/503/504
+ * and 429 {@code rate_limited}/{@code too_many_concurrent} are retried up to {@code maxRetries} times.
+ *
+ * <p>Scores support a teacher's judgment; they are not a diagnosis or placement decision.
+ */
+public final class LittleVoice {
+    /** SDK version. */
+    public static final String VERSION = "0.1.0";
+    /** The hosted API. */
+    public static final String DEFAULT_BASE_URL = "https://api.littlevoicelabs.com";
+    /** Default per-attempt timeout: a 3-minute reading plus a GPU cold start. */
+    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(300);
+    /** Default retries after the first attempt. */
+    public static final int DEFAULT_MAX_RETRIES = 2;
+
+    static final String USER_AGENT = "littlevoice-java/" + VERSION;
+    private static final double MAX_RETRY_AFTER_SECONDS = 60;
+
+    /** Waits between retries; replaced in tests so they don't really sleep. */
+    @FunctionalInterface
+    interface Sleeper {
+        void sleep(Duration duration) throws InterruptedException;
+    }
+
+    private final String apiKey;
+    private final String baseUrl;
+    private final Duration timeout;
+    private final int maxRetries;
+    private final HttpClient http;
+    private final Sleeper sleeper;
+
+    private LittleVoice(Builder b) {
+        String key = b.apiKeySet ? b.apiKey : System.getenv("LITTLEVOICE_API_KEY");
+        this.apiKey = key == null || key.isBlank() ? null : key.trim();
+        String url = b.baseUrl;
+        if (url == null || url.isBlank()) {
+            url = System.getenv("LITTLEVOICE_BASE_URL");
+        }
+        if (url == null || url.isBlank()) {
+            url = DEFAULT_BASE_URL;
+        }
+        url = url.trim();
+        while (url.endsWith("/")) {
+            url = url.substring(0, url.length() - 1);
+        }
+        this.baseUrl = url;
+        this.timeout = b.timeout;
+        this.maxRetries = b.maxRetries;
+        this.http = b.httpClient != null
+                ? b.httpClient
+                : HttpClient.newBuilder().connectTimeout(b.timeout).followRedirects(HttpClient.Redirect.NORMAL).build();
+        this.sleeper = b.sleeper;
+    }
+
+    /** @return a new builder */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** @return the base URL in use, without a trailing slash */
+    public String baseUrl() {
+        return baseUrl;
+    }
+
+    // ---- endpoints ------------------------------------------------------------------------
+
+    /**
+     * {@code GET /healthz}. Returns the body for HTTP 200 and also for 503 (model loading or failed;
+     * see {@link Health#status()}).
+     *
+     * @return server health
+     */
+    public Health health() {
+        return send("GET", "/healthz", null, null, Health.class, true);
+    }
+
+    /**
+     * {@code POST /v1/phonemes}: the IPA the model heard, with symbol timings.
+     *
+     * @param request the request
+     * @return the result
+     */
+    public PhonemesResult phonemes(PhonemesRequest request) {
+        Objects.requireNonNull(request, "request");
+        Multipart form = new Multipart().file("audio", request.audio);
+        return post("/v1/phonemes", form, PhonemesResult.class);
+    }
+
+    /**
+     * {@code POST /v1/phonemes} for an audio file.
+     *
+     * @param audio the audio file
+     * @return the result
+     */
+    public PhonemesResult phonemes(Path audio) {
+        return phonemes(PhonemesRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/phonemes} for audio bytes.
+     *
+     * @param audio the audio bytes
+     * @return the result
+     */
+    public PhonemesResult phonemes(byte[] audio) {
+        return phonemes(PhonemesRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/phonemes} for an audio stream (read fully; the caller closes it).
+     *
+     * @param audio the audio stream
+     * @return the result
+     */
+    public PhonemesResult phonemes(InputStream audio) {
+        return phonemes(PhonemesRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/score}: expected vs heard sounds, per-word results and phone error rate.
+     *
+     * @param request the request
+     * @return the result
+     */
+    public ScoreResult score(ScoreRequest request) {
+        Objects.requireNonNull(request, "request");
+        Multipart form = new Multipart()
+                .file("audio", request.audio)
+                .field("text", request.text)
+                .field("expected_ipa", request.expectedIpa)
+                .field("tolerance", request.tolerance)
+                .field("mode", request.mode)
+                .field("gop_threshold", request.gopThreshold);
+        return post("/v1/score", form, ScoreResult.class);
+    }
+
+    /**
+     * {@code POST /v1/read}: a passage reading with per-word results, accuracy and words correct per minute.
+     *
+     * @param request the request
+     * @return the result
+     */
+    public ReadResult read(ReadRequest request) {
+        Objects.requireNonNull(request, "request");
+        Multipart form = new Multipart()
+                .file("audio", request.audio)
+                .field("passage", request.passage)
+                .field("misread_threshold", request.misreadThreshold);
+        return post("/v1/read", form, ReadResult.class);
+    }
+
+    /**
+     * {@code POST /v1/transcribe}: a word transcript with chunk boundaries.
+     *
+     * @param request the request
+     * @return the result
+     */
+    public TranscribeResult transcribe(TranscribeRequest request) {
+        Objects.requireNonNull(request, "request");
+        Multipart form = new Multipart().file("audio", request.audio);
+        return post("/v1/transcribe", form, TranscribeResult.class);
+    }
+
+    /**
+     * {@code POST /v1/transcribe} for an audio file.
+     *
+     * @param audio the audio file
+     * @return the result
+     */
+    public TranscribeResult transcribe(Path audio) {
+        return transcribe(TranscribeRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/transcribe} for audio bytes.
+     *
+     * @param audio the audio bytes
+     * @return the result
+     */
+    public TranscribeResult transcribe(byte[] audio) {
+        return transcribe(TranscribeRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/transcribe} for an audio stream (read fully; the caller closes it).
+     *
+     * @param audio the audio stream
+     * @return the result
+     */
+    public TranscribeResult transcribe(InputStream audio) {
+        return transcribe(TranscribeRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code GET /v1/g2p}: the expected IPA for some text, in the form the scorer compares.
+     *
+     * @param text the words to convert (non-empty)
+     * @return the result
+     * @throws IllegalArgumentException if text is null or empty
+     */
+    public G2PResult g2p(String text) {
+        if (text == null || text.isEmpty()) {
+            throw new IllegalArgumentException("g2p needs non-empty text");
+        }
+        String query = "?text=" + URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
+        return send("GET", "/v1/g2p" + query, null, null, G2PResult.class, false);
+    }
+
+    // ---- transport ------------------------------------------------------------------------
+
+    private <T> T post(String path, Multipart form, Class<T> type) {
+        byte[] body = form.finish();
+        return send("POST", path, body, form.contentType(), type, false);
+    }
+
+    private <T> T send(String method, String path, byte[] body, String contentType, Class<T> type, boolean health) {
+        URI uri = URI.create(baseUrl + path);
+        for (int attempt = 0; ; attempt++) {
+            HttpRequest.Builder rb = HttpRequest.newBuilder(uri)
+                    .timeout(timeout)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", USER_AGENT);
+            if (apiKey != null) {
+                rb.header("Authorization", "Bearer " + apiKey);
+            }
+            if (body != null) {
+                rb.header("Content-Type", contentType).method(method, HttpRequest.BodyPublishers.ofByteArray(body));
+            } else {
+                rb.method(method, HttpRequest.BodyPublishers.noBody());
+            }
+
+            LittleVoiceException error;
+            Double retryAfter = null;
+            boolean retryable;
+            try {
+                HttpResponse<String> response = http.send(rb.build(),
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                int status = response.statusCode();
+                String text = response.body() == null ? "" : response.body();
+                if (status >= 200 && status < 300) {
+                    return parse(text, type, status);
+                }
+                if (health && status == 503) {
+                    Optional<JsonNode> tree = tryParse(text);
+                    if (tree.isPresent() && tree.get().path("status").isTextual()) {
+                        return bind(tree.get(), type, status);
+                    }
+                }
+                retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
+                ApiException apiError = apiError(status, text, retryAfter);
+                error = apiError;
+                retryable = shouldRetry(apiError);
+            } catch (HttpTimeoutException e) {
+                error = new ApiTimeoutException("Request timed out after " + timeout.toMillis() + " ms: "
+                        + method + " " + path, e);
+                retryable = true;
+            } catch (IOException e) {
+                error = new ApiConnectionException("Connection error: " + method + " " + path + ": " + e, e);
+                retryable = true;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ApiConnectionException("Interrupted: " + method + " " + path, e);
+            }
+
+            if (!retryable || attempt >= maxRetries) {
+                throw error;
+            }
+            try {
+                sleeper.sleep(retryDelay(attempt, retryAfter));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw error;
+            }
+        }
+    }
+
+    private static <T> T parse(String text, Class<T> type, int status) {
+        JsonNode tree;
+        try {
+            tree = Json.parse(text);
+        } catch (IOException e) {
+            throw new LittleVoiceException("Could not parse the response (HTTP " + status + ") as JSON: "
+                    + truncate(text), e);
+        }
+        return bind(tree, type, status);
+    }
+
+    private static <T> T bind(JsonNode tree, Class<T> type, int status) {
+        try {
+            return Json.bind(tree, type);
+        } catch (IOException e) {
+            throw new LittleVoiceException("Could not read the response (HTTP " + status + ") as "
+                    + type.getSimpleName() + ": " + e.getMessage(), e);
+        }
+    }
+
+    private static Optional<JsonNode> tryParse(String text) {
+        try {
+            JsonNode tree = Json.parse(text);
+            return tree == null || tree.isMissingNode() ? Optional.empty() : Optional.of(tree);
+        } catch (IOException e) {
+            return Optional.empty();
+        }
+    }
+
+    static ApiException apiError(int status, String text, Double retryAfter) {
+        JsonNode tree = tryParse(text).orElse(null);
+        JsonNode err = tree != null && tree.isObject() ? tree.get("error") : null;
+        String code;
+        String message;
+        String docsUrl = null;
+        String buyUrl = null;
+        Usage usage = null;
+        if (err != null && err.isObject()) {
+            code = err.path("code").isTextual() ? err.get("code").asText() : "http_error";
+            message = err.path("message").isTextual() ? err.get("message").asText() : "HTTP " + status;
+            docsUrl = err.path("docs_url").isTextual() ? err.get("docs_url").asText() : null;
+            buyUrl = err.path("buy_url").isTextual() ? err.get("buy_url").asText() : null;
+            JsonNode u = tree.get("usage");
+            if (u != null && u.isObject()) {
+                try {
+                    usage = Json.MAPPER.treeToValue(u, Usage.class);
+                } catch (IOException ignored) {
+                    // a malformed usage block never hides the error itself
+                }
+            }
+        } else {
+            code = "http_error";
+            String snippet = truncate(text);
+            message = "HTTP " + status + (snippet.isBlank() ? "" : ": " + snippet);
+        }
+        switch (status) {
+            case 401:
+                return new AuthenticationException(status, code, message, docsUrl, buyUrl, retryAfter, usage, text, tree);
+            case 402:
+                return new InsufficientMinutesException(status, code, message, docsUrl, buyUrl, retryAfter, usage, text, tree);
+            case 403:
+                return new PermissionDeniedException(status, code, message, docsUrl, buyUrl, retryAfter, usage, text, tree);
+            case 429:
+                return new RateLimitException(status, code, message, docsUrl, buyUrl, retryAfter, usage, text, tree);
+            default:
+                return new ApiException(status, code, message, docsUrl, buyUrl, retryAfter, usage, text, tree);
+        }
+    }
+
+    static boolean shouldRetry(ApiException e) {
+        switch (e.getStatus()) {
+            case 408:
+            case 502:
+            case 503:
+            case 504:
+                return true;
+            case 429:
+                return "rate_limited".equals(e.getCode()) || "too_many_concurrent".equals(e.getCode());
+            default:
+                return false;
+        }
+    }
+
+    static Double parseRetryAfter(String header) {
+        if (header == null) {
+            return null;
+        }
+        try {
+            double seconds = Double.parseDouble(header.trim());
+            return Double.isFinite(seconds) && seconds >= 0 ? seconds : null;
+        } catch (NumberFormatException e) {
+            return null; // HTTP-date form: fall back to backoff
+        }
+    }
+
+    static Duration retryDelay(int attempt, Double retryAfter) {
+        double seconds;
+        if (retryAfter != null) {
+            seconds = Math.min(retryAfter, MAX_RETRY_AFTER_SECONDS);
+        } else {
+            seconds = Math.min(0.5 * Math.pow(2, attempt), 8) * ThreadLocalRandom.current().nextDouble(0.75, 1.25);
+        }
+        return Duration.ofNanos((long) (seconds * 1_000_000_000L));
+    }
+
+    private static String truncate(String text) {
+        return text.length() <= 200 ? text : text.substring(0, 200);
+    }
+
+    // ---- builder --------------------------------------------------------------------------
+
+    /** Configures a {@link LittleVoice} client. */
+    public static final class Builder {
+        private String apiKey;
+        private boolean apiKeySet;
+        private String baseUrl;
+        private Duration timeout = DEFAULT_TIMEOUT;
+        private int maxRetries = DEFAULT_MAX_RETRIES;
+        private HttpClient httpClient;
+        private Sleeper sleeper = d -> Thread.sleep(d.toMillis());
+
+        private Builder() {}
+
+        /**
+         * The API key, sent as {@code Authorization: Bearer <key>}. Defaults to the
+         * {@code LITTLEVOICE_API_KEY} environment variable. Null or blank sends no key (a local
+         * server runs keyless).
+         *
+         * @param apiKey the API key
+         * @return this builder
+         */
+        public Builder apiKey(String apiKey) {
+            this.apiKey = apiKey;
+            this.apiKeySet = true;
+            return this;
+        }
+
+        /**
+         * The API base URL. Defaults to {@code LITTLEVOICE_BASE_URL}, else
+         * {@value LittleVoice#DEFAULT_BASE_URL}. A trailing slash is removed.
+         *
+         * @param baseUrl the base URL, e.g. {@code http://127.0.0.1:8080} for a local server
+         * @return this builder
+         */
+        public Builder baseUrl(String baseUrl) {
+            this.baseUrl = baseUrl;
+            return this;
+        }
+
+        /**
+         * The timeout for each attempt (default 300 seconds).
+         *
+         * @param timeout the per-attempt timeout
+         * @return this builder
+         */
+        public Builder timeout(Duration timeout) {
+            Objects.requireNonNull(timeout, "timeout");
+            if (timeout.isZero() || timeout.isNegative()) {
+                throw new IllegalArgumentException("timeout must be positive");
+            }
+            this.timeout = timeout;
+            return this;
+        }
+
+        /**
+         * Retries after the first attempt (default 2, so up to 3 attempts). 0 disables retries.
+         *
+         * @param maxRetries retries, 0 or more
+         * @return this builder
+         */
+        public Builder maxRetries(int maxRetries) {
+            if (maxRetries < 0) {
+                throw new IllegalArgumentException("maxRetries must be 0 or more");
+            }
+            this.maxRetries = maxRetries;
+            return this;
+        }
+
+        /**
+         * Use this {@link HttpClient} instead of the default one (for proxies, custom TLS or tests).
+         *
+         * @param httpClient the client
+         * @return this builder
+         */
+        public Builder httpClient(HttpClient httpClient) {
+            this.httpClient = httpClient;
+            return this;
+        }
+
+        Builder sleeper(Sleeper sleeper) {
+            this.sleeper = Objects.requireNonNull(sleeper, "sleeper");
+            return this;
+        }
+
+        /** @return the client */
+        public LittleVoice build() {
+            return new LittleVoice(this);
+        }
+    }
+}
