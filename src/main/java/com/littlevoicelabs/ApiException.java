@@ -47,7 +47,7 @@ public class ApiException extends LittleVoiceException {
         return status;
     }
 
-    /** @return the error code, e.g. "invalid_api_key", "rate_limited"; "http_error" for a non-API body */
+    /** @return the error code, e.g. "invalid_api_key", "rate_limited"; "http_error" for a non-API body. See {@link ErrorCodes}. */
     public String getCode() {
         return code;
     }

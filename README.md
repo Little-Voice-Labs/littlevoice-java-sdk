@@ -185,9 +185,45 @@ try {
 } catch (InsufficientMinutesException e) {
     System.err.println("Out of minutes. Buy more at " + e.getBuyUrl());
 } catch (RateLimitException e) {
-    System.err.println(e.getCode() + ": try again in " + e.getRetryAfter() + " s");
+    if (ErrorCodes.DAILY_PASSAGE_LIMIT.equals(e.getCode())) {
+        System.err.println("Daily passage limit reached; try again tomorrow.");
+    } else {
+        System.err.println(e.getCode() + ": try again in " + e.getRetryAfter() + " s");
+    }
 } catch (ApiException e) {
     System.err.println(e.getStatus() + " " + e.getCode() + ": " + e.getMessage());
+}
+```
+
+## Named values
+
+Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks
+parsing. Compare them with these constants (and treat anything else as unknown):
+
+| Class | Values of |
+|---|---|
+| `ScoreModes` | `ScoreRequest.Builder.mode(...)` and `ScoreResult.mode()`: `MATCH`, `GOP` |
+| `ReadWordResults` | `ReadWord.result()`: `CORRECT`, `SUBSTITUTION`, `OMISSION`, `SELF_CORRECTION`, `NOT_REACHED`, `POSSIBLE_MISREAD` |
+| `InsertionTypes` | `Insertion.type()`: `INSERTION`, `REPETITION` |
+| `ReadFlags` | `ReadResult.flags()`, e.g. `NOISY_AUDIO`, `POSSIBLE_MISREAD`, `NO_TIMING` |
+| `PhoneErrorTypes` | `PhoneError.type()`: `SUBSTITUTION`, `DELETION`, `INSERTION` |
+| `AlignmentOpTypes` | `AlignmentOp.type()`: `MATCH` plus the three above |
+| `HealthStatuses`, `WordServiceStatuses` | `Health.status()` and `Health.wordService()` |
+| `ErrorCodes` | `ApiException.getCode()`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
+
+They are compile-time constants, so they work as `switch` labels:
+
+```java
+ReadResult reading = lv.read(request);
+for (ReadWord w : reading.words()) {
+    switch (w.result()) {
+        case ReadWordResults.CORRECT, ReadWordResults.SELF_CORRECTION -> { }
+        case ReadWordResults.OMISSION -> System.out.println(w.word() + ": skipped");
+        default -> System.out.println(w.word() + ": " + w.result());
+    }
+}
+if (reading.flags().contains(ReadFlags.NOISY_AUDIO)) {
+    System.out.println("The recording was noisy: check the result by ear.");
 }
 ```
 

@@ -5,10 +5,10 @@ package com.littlevoicelabs;
  * Optional fields left unset are not sent, so the server defaults apply.
  */
 public final class ScoreRequest {
-    /** Mode "match": count sound errors per word (the server default). */
-    public static final String MODE_MATCH = "match";
-    /** Mode "gop": also a 0-100 goodness-of-pronunciation score per word and sound. */
-    public static final String MODE_GOP = "gop";
+    /** Mode "match": count sound errors per word (the server default). Same as {@link ScoreModes#MATCH}. */
+    public static final String MODE_MATCH = ScoreModes.MATCH;
+    /** Mode "gop": also a 0-100 goodness-of-pronunciation score per word and sound. Same as {@link ScoreModes#GOP}. */
+    public static final String MODE_GOP = ScoreModes.GOP;
 
     final Audio audio;
     final String text;
@@ -82,7 +82,7 @@ public final class ScoreRequest {
         }
 
         /**
-         * @param mode {@link #MODE_MATCH} (server default) or {@link #MODE_GOP}
+         * @param mode {@link ScoreModes#MATCH} (server default) or {@link ScoreModes#GOP}
          * @return this builder
          */
         public Builder mode(String mode) {

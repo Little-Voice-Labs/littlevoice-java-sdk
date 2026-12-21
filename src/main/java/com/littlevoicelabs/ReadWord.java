@@ -8,7 +8,8 @@ import java.util.Map;
  * @param index       index of the word in the passage
  * @param word        the passage word
  * @param result      "correct", "substitution", "omission", "self_correction", "not_reached" or
- *                    "possible_misread" (kept as a string so new values never break parsing)
+ *                    "possible_misread" (kept as a string so new values never break parsing): see
+ *                    {@link ReadWordResults}
  * @param said        what the reader said instead, or null
  * @param saidIpa     IPA of what was said on a substitution or omission, or null
  * @param expectedIpa expected IPA, or null

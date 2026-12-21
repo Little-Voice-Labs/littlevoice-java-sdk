@@ -350,7 +350,7 @@ public final class LittleVoice {
         String buyUrl = null;
         Usage usage = null;
         if (err != null && err.isObject()) {
-            code = err.path("code").isTextual() ? err.get("code").asText() : "http_error";
+            code = err.path("code").isTextual() ? err.get("code").asText() : ErrorCodes.HTTP_ERROR;
             message = err.path("message").isTextual() ? err.get("message").asText() : "HTTP " + status;
             docsUrl = err.path("docs_url").isTextual() ? err.get("docs_url").asText() : null;
             buyUrl = err.path("buy_url").isTextual() ? err.get("buy_url").asText() : null;
@@ -363,7 +363,7 @@ public final class LittleVoice {
                 }
             }
         } else {
-            code = "http_error";
+            code = ErrorCodes.HTTP_ERROR;
             String snippet = truncate(text);
             message = "HTTP " + status + (snippet.isBlank() ? "" : ": " + snippet);
         }
@@ -389,7 +389,7 @@ public final class LittleVoice {
             case 504:
                 return true;
             case 429:
-                return "rate_limited".equals(e.getCode()) || "too_many_concurrent".equals(e.getCode());
+                return ErrorCodes.RATE_LIMITED.equals(e.getCode()) || ErrorCodes.TOO_MANY_CONCURRENT.equals(e.getCode());
             default:
                 return false;
         }

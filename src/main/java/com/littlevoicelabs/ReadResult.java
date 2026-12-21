@@ -19,7 +19,7 @@ import java.util.List;
  * @param readingSeconds        seconds spent reading, or null
  * @param words                 per-word results (never null)
  * @param insertions            added words (never null)
- * @param flags                 flags such as "noisy_audio" (never null)
+ * @param flags                 flags such as "noisy_audio" (never null): see {@link ReadFlags}
  * @param notes                 notes from the server (never null)
  * @param transcript            what the word model heard
  * @param chunks                audio chunks (never null)

@@ -9,7 +9,7 @@ import java.util.List;
  *
  * @param model              the phonetic model
  * @param littlevoiceVersion server version
- * @param mode               "match" or "gop"
+ * @param mode               "match" or "gop": see {@link ScoreModes}
  * @param gopThreshold       gop mode: the threshold used, else null
  * @param meanScore          gop mode: mean word score 0-100, else null
  * @param expectedIpa        expected IPA

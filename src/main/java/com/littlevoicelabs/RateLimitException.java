@@ -2,7 +2,10 @@ package com.littlevoicelabs;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
-/** HTTP 429: {@link #getCode()} is "rate_limited" or "too_many_concurrent" (retried) or "daily_passage_limit" (not retried). */
+/**
+ * HTTP 429: {@link #getCode()} is {@link ErrorCodes#RATE_LIMITED} or {@link ErrorCodes#TOO_MANY_CONCURRENT}
+ * (retried) or {@link ErrorCodes#DAILY_PASSAGE_LIMIT} (not retried).
+ */
 public class RateLimitException extends ApiException {
     private static final long serialVersionUID = 1L;
 

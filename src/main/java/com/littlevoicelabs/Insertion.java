@@ -5,7 +5,7 @@ package com.littlevoicelabs;
  *
  * @param afterIndex index of the passage word they came after (-1 = before the first word)
  * @param said       what was said
- * @param type       "insertion" or "repetition"
+ * @param type       "insertion" or "repetition": see {@link InsertionTypes}
  * @param start      start time in seconds, or null
  * @param end        end time in seconds, or null
  */

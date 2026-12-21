@@ -3,7 +3,7 @@ package com.littlevoicelabs;
 /**
  * One step of the expected-vs-heard alignment.
  *
- * @param type     "match", "substitution", "deletion" or "insertion"
+ * @param type     "match", "substitution", "deletion" or "insertion": see {@link AlignmentOpTypes}
  * @param expected the expected sound, or null
  * @param heard    the sound heard, or null
  * @param word     index of the word this step belongs to
