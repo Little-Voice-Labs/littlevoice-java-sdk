@@ -279,14 +279,15 @@ public final class LittleVoice {
                 retryable = shouldRetry(apiError);
             } catch (HttpTimeoutException e) {
                 error = new ApiTimeoutException("Request timed out after " + timeout.toMillis() + " ms: "
-                        + method + " " + path, e);
+                        + method + " " + target(path), e);
                 retryable = true;
             } catch (IOException e) {
-                error = new ApiConnectionException("Connection error: " + method + " " + path + ": " + e, e);
+                error = new ApiConnectionException(
+                        "Connection error: " + method + " " + target(path) + ": " + describeCause(e), e);
                 retryable = true;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                throw new ApiConnectionException("Interrupted: " + method + " " + path, e);
+                throw new ApiConnectionException("Interrupted: " + method + " " + target(path), e);
             }
 
             if (!retryable || attempt >= maxRetries) {
@@ -413,6 +414,64 @@ public final class LittleVoice {
     // ---- builder --------------------------------------------------------------------------
 
     /** Configures a {@link LittleVoice} client. */
+    /** The URL a request went to, without its query string (which may hold the caller's text). */
+    private String target(String path) {
+        int query = path.indexOf('?');
+        return baseUrl + (query < 0 ? path : path.substring(0, query));
+    }
+
+    /**
+     * A readable reason for a failed connection. The JDK often throws exceptions with no message
+     * (a refused connection is a bare {@code ConnectException}), so this walks the cause chain for
+     * the first real message and names the common cases itself.
+     */
+    static String describeCause(Throwable error) {
+        // A known cause anywhere in the chain says the most. Java's HttpClient wraps both a
+        // refused connection and an unknown host in message-less ConnectExceptions; only the
+        // innermost cause tells them apart, so look for an unknown host before anything else.
+        for (Throwable t = error; t != null; t = next(t)) {
+            if (t instanceof java.net.UnknownHostException
+                    || t instanceof java.nio.channels.UnresolvedAddressException) {
+                String message = ownMessage(t);
+                return "unknown host" + (message == null ? "" : " " + message);
+            }
+        }
+        for (Throwable t = error; t != null; t = next(t)) {
+            String message = ownMessage(t);
+            if (t instanceof javax.net.ssl.SSLException) {
+                return "TLS error" + (message == null ? "" : ": " + message);
+            }
+            if (t instanceof java.net.ConnectException) {
+                return message == null ? "connection refused" : message;
+            }
+        }
+        // Otherwise the first real message, else the innermost exception's name.
+        Throwable last = error;
+        for (Throwable t = error; t != null; t = next(t)) {
+            String message = ownMessage(t);
+            if (message != null) {
+                return message;
+            }
+            last = t;
+        }
+        return last.getClass().getSimpleName();
+    }
+
+    private static Throwable next(Throwable t) {
+        Throwable cause = t.getCause();
+        return cause == t ? null : cause;
+    }
+
+    /** The exception's message, or null when it is blank or only repeats its cause. */
+    private static String ownMessage(Throwable t) {
+        String message = t.getMessage();
+        if (message == null || message.isBlank()) {
+            return null;
+        }
+        Throwable cause = t.getCause();
+        return cause != null && message.equals(cause.toString()) ? null : message;
+    }
+
     public static final class Builder {
         private String apiKey;
         private boolean apiKeySet;

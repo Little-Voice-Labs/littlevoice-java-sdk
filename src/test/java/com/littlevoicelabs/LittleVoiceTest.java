@@ -297,6 +297,45 @@ class LittleVoiceTest {
         ApiConnectionException e = assertThrows(ApiConnectionException.class, lv::health);
         assertFalse(e instanceof ApiTimeoutException);
         assertEquals(2, sleeps.size());
+        assertEquals("Connection error: GET http://127.0.0.1:" + port + "/healthz: connection refused", e.getMessage());
+    }
+
+    @Test
+    void connectionErrorMessageLeavesOutTheQuery() throws IOException {
+        int port;
+        try (ServerSocket s = new ServerSocket(0)) {
+            port = s.getLocalPort();
+        }
+        LittleVoice lv = LittleVoice.builder().baseUrl("http://127.0.0.1:" + port).maxRetries(0).build();
+        ApiConnectionException e = assertThrows(ApiConnectionException.class, () -> lv.g2p("ship red"));
+        assertEquals("Connection error: GET http://127.0.0.1:" + port + "/v1/g2p: connection refused", e.getMessage());
+    }
+
+    @Test
+    void describeCauseNamesTheReason() {
+        assertEquals("connection refused", LittleVoice.describeCause(new java.net.ConnectException()));
+        assertEquals("connection refused",
+                LittleVoice.describeCause(new IOException(null, new java.net.ConnectException())));
+        assertEquals("Connection refused (127.0.0.1:9)",
+                LittleVoice.describeCause(new java.net.ConnectException("Connection refused (127.0.0.1:9)")));
+        assertEquals("unknown host api.example.invalid",
+                LittleVoice.describeCause(new java.net.UnknownHostException("api.example.invalid")));
+        assertEquals("unknown host",
+                LittleVoice.describeCause(new IOException(new java.net.UnknownHostException())));
+        // what Java's HttpClient throws for a host that doesn't resolve
+        java.net.ConnectException outer = new java.net.ConnectException();
+        java.net.ConnectException inner = new java.net.ConnectException();
+        inner.initCause(new java.nio.channels.UnresolvedAddressException());
+        outer.initCause(inner);
+        assertEquals("unknown host", LittleVoice.describeCause(outer));
+        // ...and for a refused connection
+        java.net.ConnectException refused = new java.net.ConnectException();
+        refused.initCause(new java.nio.channels.ClosedChannelException());
+        assertEquals("connection refused", LittleVoice.describeCause(refused));
+        assertEquals("TLS error: bad certificate",
+                LittleVoice.describeCause(new javax.net.ssl.SSLHandshakeException("bad certificate")));
+        assertEquals("stream reset", LittleVoice.describeCause(new IOException("stream reset")));
+        assertEquals("EOFException", LittleVoice.describeCause(new java.io.EOFException()));
     }
 
     @Test
