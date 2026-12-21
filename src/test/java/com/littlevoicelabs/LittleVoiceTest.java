@@ -158,6 +158,74 @@ class LittleVoiceTest {
     }
 
     @Test
+    void explainSendsAllFieldsWithRepeatedKeyTerms() {
+        server.reply(200, Fixtures.EXPLAIN);
+        client().build().explain(ExplainRequest.builder()
+                .audio(AUDIO, "explanation.webm")
+                .prompt("How did you solve 23 + 18?")
+                .keyTerms(List.of("tens", "regroup", "carry the one"))
+                .pauseThresholdMs(900)
+                .countLikeAsFiller(true)
+                .build());
+        FakeServer.Recorded r = server.last();
+        assertEquals("POST", r.method());
+        assertEquals("/v1/explain", r.path());
+        assertEquals("Bearer lv_test_123", r.header("Authorization"));
+        assertTrue(r.header("Content-Type").startsWith("multipart/form-data; boundary="));
+        assertTrue(r.bodyText().contains("name=\"audio\"; filename=\"explanation.webm\""));
+        assertEquals("How did you solve 23 + 18?", r.field("prompt"));
+        assertEquals(List.of("tens", "regroup", "carry the one"), r.fields("key_terms"));
+        assertEquals("900", r.field("pause_threshold_ms"));
+        assertEquals("true", r.field("count_like_as_filler"));
+    }
+
+    @Test
+    void explainOmitsUnsetFields() {
+        server.reply(200, Fixtures.EXPLAIN).reply(200, Fixtures.EXPLAIN).reply(200, Fixtures.EXPLAIN);
+        LittleVoice lv = client().build();
+        lv.explain(AUDIO);
+        FakeServer.Recorded r = server.last();
+        assertEquals("/v1/explain", r.path());
+        assertTrue(r.bodyText().contains("name=\"audio\"; filename=\"audio\""));
+        assertNull(r.field("prompt"));
+        assertTrue(r.fields("key_terms").isEmpty());
+        assertNull(r.field("pause_threshold_ms"));
+        assertNull(r.field("count_like_as_filler"));
+
+        lv.explain(ExplainRequest.builder().audio(AUDIO).countLikeAsFiller(false).keyTerms(List.of()).build());
+        assertEquals("false", server.last().field("count_like_as_filler"));
+        assertTrue(server.last().fields("key_terms").isEmpty());
+
+        lv.explain(ExplainRequest.builder().audio(AUDIO).keyTerms("tens").build());
+        assertEquals(List.of("tens"), server.last().fields("key_terms"));
+        assertNull(server.last().field("count_like_as_filler"));
+    }
+
+    @Test
+    void explainValidation() {
+        assertThrows(IllegalArgumentException.class, () -> ExplainRequest.builder().build());
+        assertThrows(IllegalArgumentException.class, () -> ExplainRequest.builder().audio(AUDIO).pauseThresholdMs(199).build());
+        assertThrows(IllegalArgumentException.class, () -> ExplainRequest.builder().audio(AUDIO).pauseThresholdMs(5001).build());
+        assertThrows(NullPointerException.class,
+                () -> ExplainRequest.builder().audio(AUDIO).keyTerms(java.util.Arrays.asList("tens", null)));
+        ExplainRequest.builder().audio(AUDIO).pauseThresholdMs(200).build();
+        ExplainRequest.builder().audio(AUDIO).pauseThresholdMs(5000).build();
+        assertEquals(0, server.count());
+    }
+
+    @Test
+    void explainKeyTermsAreCopied() {
+        server.reply(200, Fixtures.EXPLAIN);
+        List<String> terms = new ArrayList<>(List.of("tens"));
+        ExplainRequest.Builder b = ExplainRequest.builder().audio(AUDIO).keyTerms(terms);
+        terms.add("later");
+        ExplainRequest request = b.build();
+        terms.add("after build");
+        client().build().explain(request);
+        assertEquals(List.of("tens"), server.last().fields("key_terms"));
+    }
+
+    @Test
     void phonemesAndTranscribeOverloads() {
         server.reply(200, Fixtures.PHONEMES).reply(200, Fixtures.TRANSCRIBE);
         LittleVoice lv = client().build();
@@ -469,6 +537,141 @@ class LittleVoiceTest {
         assertNull(r.gpuSeconds());
         assertEquals("p", r.models().phonetic().id());
         assertEquals(40.0, r.misreadThreshold());
+    }
+
+    @Test
+    void explainParses() {
+        server.reply(200, Fixtures.EXPLAIN);
+        ExplainResult r = client().build().explain(ExplainRequest.builder().audio(AUDIO)
+                .prompt("How did you solve 23 + 18?").keyTerms(List.of("tens", "regroup", "because")).build());
+        assertEquals("w", r.models().word().id());
+        assertEquals("p", r.models().phonetic().id());
+        assertEquals("2", r.models().phonetic().revision());
+        assertEquals("0.5.0", r.littlevoiceVersion());
+        assertEquals("um I put the the tens together no I mean I regrouped", r.transcript());
+        assertEquals("How did you solve 23 + 18?", r.prompt());
+
+        assertEquals(12, r.words().size());
+        ExplainWord um = r.words().get(0);
+        assertEquals("um", um.word());
+        assertEquals(0.2, um.start());
+        assertEquals(0.4, um.end());
+        assertEquals(0.91, um.confidence());
+        assertTrue(um.filler());
+        assertFalse(um.fillerBefore());
+        assertFalse(um.timingEstimated());
+        assertTrue(r.words().get(5).fillerBefore());
+        assertFalse(r.words().get(5).filler());
+        ExplainWord last = r.words().get(11);
+        assertNull(last.start());
+        assertNull(last.end());
+        assertNull(last.confidence());
+        assertTrue(last.timingEstimated());
+
+        ExplainTiming t = r.timing();
+        assertEquals(4.5, t.durationS());
+        assertEquals(2.0, t.speechS());
+        assertEquals(300.0, t.wordsPerMinute());
+        assertEquals(700, t.pauseThresholdMs());
+        assertEquals(1.2, t.longestPauseS());
+        assertEquals(new Pause(1.4, 2.6, 1.2, 5, 6), t.pauses().get(0));
+        assertNull(t.pauses().get(1).afterWord());
+        assertEquals(0, t.pauses().get(1).beforeWord());
+
+        assertEquals(2, r.fillers().count());
+        assertEquals(List.of("um"), r.fillers().words());
+        assertTrue(r.fillers().approximate());
+        assertEquals(new InferredFiller(5, 0.98), r.fillers().inferred().get(0));
+        assertNull(r.fillers().inferred().get(1).at());
+
+        SelfCorrection repeat = r.selfCorrections().get(0);
+        assertEquals(SelfCorrectionTypes.REPEAT, repeat.type());
+        assertEquals("the the", repeat.said());
+        assertEquals(List.of(3, 4), repeat.words());
+        assertEquals(0.8, repeat.start());
+        SelfCorrection restart = r.selfCorrections().get(1);
+        assertEquals(SelfCorrectionTypes.RESTART, restart.type());
+        assertNull(restart.start());
+        assertNull(restart.end());
+        assertEquals(List.of(7, 11), restart.words());
+        assertEquals("some_future_type", r.selfCorrections().get(2).type());
+
+        assertEquals(3, r.keyTerms().size());
+        assertEquals(new KeyTerm("tens", true, 1, List.of(1.0)), r.keyTerms().get(0));
+        KeyTerm regroup = r.keyTerms().get(1);
+        assertEquals(1, regroup.times().size());
+        assertNull(regroup.times().get(0));
+        KeyTerm because = r.keyTerms().get(2);
+        assertFalse(because.said());
+        assertEquals(0, because.count());
+        assertTrue(because.times().isEmpty());
+
+        assertEquals(new LowConfidenceWord(5, "tens", 1.0, 0.41), r.lowConfidenceWords().get(0));
+        assertEquals(List.of(ExplainFlags.NOISY_AUDIO, ExplainFlags.CONFIDENCE_UNAVAILABLE), r.flags());
+        assertEquals(1, r.notes().size());
+        assertEquals(1, r.chunks().size());
+        assertFalse(r.chunks().get(0).forcedCut());
+        assertNull(r.audioQuality().snrDb());
+        assertTrue(r.audioQuality().noisy());
+        assertEquals(4.5, r.durationS());
+        assertEquals(0.4, r.phoneticS());
+        assertEquals("gpu", r.phoneticOn());
+        assertEquals(1.2, r.wordServiceS());
+        assertEquals(1.6, r.gpuSeconds());
+        assertEquals(1.9, r.processingS());
+        assertEquals("payg", r.usage().tier());
+        assertEquals(98.5, r.usage().minutesRemaining());
+        assertEquals(1, r.raw().path("words").get(11).path("new_word_field").asInt());
+        assertThrows(UnsupportedOperationException.class, () -> r.keyTerms().add(because));
+    }
+
+    @Test
+    void explainParsesNullAndAbsentFields() {
+        server.reply(200, Fixtures.EXPLAIN_EMPTY);
+        ExplainResult r = client().build().explain(new ByteArrayInputStream(AUDIO));
+        assertEquals("", r.transcript());
+        assertTrue(r.words().isEmpty());
+        assertNull(r.timing().speechS());
+        assertNull(r.timing().wordsPerMinute());
+        assertEquals(900, r.timing().pauseThresholdMs());
+        assertTrue(r.timing().pauses().isEmpty());
+        assertEquals(0.0, r.timing().longestPauseS());
+        assertEquals(0, r.fillers().count());
+        assertFalse(r.fillers().approximate());
+        assertTrue(r.selfCorrections().isEmpty());
+        assertTrue(r.keyTerms().isEmpty());
+        assertTrue(r.lowConfidenceWords().isEmpty());
+        assertEquals(List.of(ExplainFlags.NO_WORDS_RECOGNISED), r.flags());
+        assertTrue(r.notes().isEmpty()); // absent in the body
+        assertTrue(r.chunks().isEmpty());
+        assertEquals(12.5, r.audioQuality().snrDb());
+        assertNull(r.gpuSeconds());
+        assertNull(r.prompt());
+        assertNull(r.usage());
+    }
+
+    @Test
+    void explainErrorsMapLikeRead() {
+        server.reply(422, Fixtures.error("bad_request", "key term too long: 'x' (at most 6 words)", null));
+        LittleVoice lv = client().build();
+        ApiException e = assertThrows(ApiException.class,
+                () -> lv.explain(ExplainRequest.builder().audio(AUDIO).keyTerms("x").build()));
+        assertEquals(ApiException.class, e.getClass());
+        assertEquals(422, e.getStatus());
+        assertEquals(ErrorCodes.BAD_REQUEST, e.getCode());
+        assertEquals(1, server.count());
+
+        server.reply(429, Fixtures.error("daily_passage_limit", "Used today.", null), Map.of("Retry-After", "3600"));
+        RateLimitException limit = assertThrows(RateLimitException.class, () -> lv.explain(AUDIO));
+        assertEquals(ErrorCodes.DAILY_PASSAGE_LIMIT, limit.getCode());
+        assertEquals(2, server.count()); // not retried
+        assertTrue(sleeps.isEmpty());
+
+        server.reply(503, Fixtures.error("word_service_unavailable", "Down.", null))
+                .reply(200, Fixtures.EXPLAIN);
+        assertEquals(3, lv.explain(AUDIO).keyTerms().size()); // 503 is retried
+        assertEquals(4, server.count());
+        assertEquals(1, sleeps.size());
     }
 
     @Test

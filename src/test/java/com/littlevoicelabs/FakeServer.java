@@ -39,6 +39,18 @@ final class FakeServer implements AutoCloseable {
             int start = i + marker.length();
             return text.substring(start, text.indexOf("\r\n--", start));
         }
+
+        /** Every value of a multipart text field, in order (empty when absent). */
+        List<String> fields(String name) {
+            String text = bodyText();
+            String marker = "Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n";
+            List<String> values = new ArrayList<>();
+            for (int i = text.indexOf(marker); i >= 0; i = text.indexOf(marker, i + 1)) {
+                int start = i + marker.length();
+                values.add(text.substring(start, text.indexOf("\r\n--", start)));
+            }
+            return values;
+        }
     }
 
     record Reply(int status, Map<String, String> headers, String body, long delayMs) {}

@@ -84,6 +84,49 @@ for (ReadWord w : reading.words()) {
 `misreadThreshold(x)` (0 < x <= 100) sets the score below which a "correct" word is flagged
 `possible_misread`.
 
+## Explain your thinking
+
+`explain` takes a recording of a child explaining their thinking (up to 2 minutes) and returns their
+exact words with timings, pauses, fillers, self-corrections, key terms and word confidence. These
+are features, not scores.
+
+```java
+ExplainResult explanation = lv.explain(ExplainRequest.builder()
+    .audio(Path.of("explanation.webm"))
+    .prompt("How did you solve 23 + 18?")
+    .keyTerms(List.of("tens", "regroup", "because"))
+    .build());
+System.out.println(explanation.keyTerms());
+
+for (KeyTerm t : explanation.keyTerms()) {
+    System.out.println(t.term() + ": " + (t.said() ? "said " + t.count() + "x at " + t.times() : "not said"));
+}
+System.out.println(explanation.timing().wordsPerMinute() + " words a minute, "
+        + explanation.timing().pauses().size() + " pauses, " + explanation.fillers().count() + " fillers");
+for (SelfCorrection c : explanation.selfCorrections()) {
+    System.out.println(c.type() + ": \"" + c.said() + "\"");   // "repeat" or "restart"
+}
+```
+
+Only the audio is required; `lv.explain(path)` also takes a `Path`, `byte[]` or `InputStream`
+directly. Optional builder fields are sent only when set:
+
+| Builder option | Sent as | Notes |
+|---|---|---|
+| `prompt(String)` | `prompt` | The question asked, at most 2000 characters. Returned as `prompt()`; never used for transcription. |
+| `keyTerms(List<String>)` / `keyTerms(String...)` | one `key_terms` field per term | At most 50 terms, each at most 6 words / 60 characters. `keyTerms()` in the result keeps this order. |
+| `pauseThresholdMs(int)` | `pause_threshold_ms` | 200 to 5000; the server default is 700. |
+| `countLikeAsFiller(boolean)` | `count_like_as_filler` (`true`/`false`) | Count "like" as a filler; the server default is false. |
+
+`words()` holds every word, fillers included, as `ExplainWord` (`start`, `end` and `confidence` are
+null when unavailable; `filler()`, `fillerBefore()` and `timingEstimated()` are false when the server
+leaves them out). Times are seconds from the start of the audio; `Pause.afterWord()`,
+`Pause.beforeWord()`, `InferredFiller.beforeWord()`, `LowConfidenceWord.index()` and
+`SelfCorrection.words()` (first and last) are indexes into `words()`. `timing()` has `speechS`,
+`wordsPerMinute` (non-filler words; null with no speech), `pauses` and `longestPauseS`; `fillers()`
+has `count`, `words`, `inferred` and `approximate`; `lowConfidenceWords()` lists words the model was
+unsure of. Errors are the same as for `read`, including the Free tier `daily_passage_limit`.
+
 ## Other methods
 
 ```java
@@ -103,7 +146,7 @@ ScoreRequest.builder().audio(bytes, "ship.wav").text("ship").build();
 PhonemesRequest.builder().audio(inputStream).filename("clip.webm").build();
 ```
 
-`phonemes` and `transcribe` also take a `Path`, `byte[]` or `InputStream` directly.
+`phonemes`, `transcribe` and `explain` also take a `Path`, `byte[]` or `InputStream` directly.
 
 Every result record has camelCase accessors, boxed types (`Integer`, `Double`, `Boolean`) for
 fields that may be absent, empty lists/maps instead of null, and `raw()` returning the full
@@ -206,6 +249,8 @@ parsing. Compare them with these constants (and treat anything else as unknown):
 | `ReadWordResults` | `ReadWord.result()`: `CORRECT`, `SUBSTITUTION`, `OMISSION`, `SELF_CORRECTION`, `NOT_REACHED`, `POSSIBLE_MISREAD` |
 | `InsertionTypes` | `Insertion.type()`: `INSERTION`, `REPETITION` |
 | `ReadFlags` | `ReadResult.flags()`, e.g. `NOISY_AUDIO`, `POSSIBLE_MISREAD`, `NO_TIMING` |
+| `SelfCorrectionTypes` | `SelfCorrection.type()`: `REPEAT`, `RESTART` |
+| `ExplainFlags` | `ExplainResult.flags()`: `NOISY_AUDIO`, `FORCED_CHUNK_CUT`, `NO_WORDS_RECOGNISED`, `CONFIDENCE_UNAVAILABLE` |
 | `PhoneErrorTypes` | `PhoneError.type()`: `SUBSTITUTION`, `DELETION`, `INSERTION` |
 | `AlignmentOpTypes` | `AlignmentOp.type()`: `MATCH` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status()` and `Health.wordService()` |
@@ -242,8 +287,8 @@ docker run --rm -u $(id -u):$(id -g) -e GRADLE_USER_HOME=/work/.gradle-home \
 
 Unit tests run against an in-process fake server. Live smoke tests run only when
 `LITTLEVOICE_LIVE_BASE_URL` is set (clips default to `../littlevoice/...`; override with
-`LITTLEVOICE_LIVE_CLIP` and `LITTLEVOICE_LIVE_READ_CLIP`); the read and transcribe live tests also
-need `LITTLEVOICE_LIVE_READ=1`.
+`LITTLEVOICE_LIVE_CLIP` and `LITTLEVOICE_LIVE_READ_CLIP`); the read, transcribe and explain live
+tests also need `LITTLEVOICE_LIVE_READ=1`.
 
 ## License
 

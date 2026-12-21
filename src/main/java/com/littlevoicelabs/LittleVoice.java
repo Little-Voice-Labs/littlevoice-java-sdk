@@ -187,6 +187,55 @@ public final class LittleVoice {
     }
 
     /**
+     * {@code POST /v1/explain}: a child explaining their thinking. Returns their exact words with
+     * timings, pauses, fillers, self-corrections, key terms and word confidence: features, not scores.
+     *
+     * @param request the request
+     * @return the result
+     */
+    public ExplainResult explain(ExplainRequest request) {
+        Objects.requireNonNull(request, "request");
+        Multipart form = new Multipart()
+                .file("audio", request.audio)
+                .field("prompt", request.prompt)
+                .fields("key_terms", request.keyTerms)
+                .field("pause_threshold_ms", request.pauseThresholdMs)
+                .field("count_like_as_filler", request.countLikeAsFiller);
+        return post("/v1/explain", form, ExplainResult.class);
+    }
+
+    /**
+     * {@code POST /v1/explain} for an audio file, with no prompt or key terms.
+     *
+     * @param audio the audio file
+     * @return the result
+     */
+    public ExplainResult explain(Path audio) {
+        return explain(ExplainRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/explain} for audio bytes, with no prompt or key terms.
+     *
+     * @param audio the audio bytes
+     * @return the result
+     */
+    public ExplainResult explain(byte[] audio) {
+        return explain(ExplainRequest.builder().audio(audio).build());
+    }
+
+    /**
+     * {@code POST /v1/explain} for an audio stream (read fully; the caller closes it), with no
+     * prompt or key terms.
+     *
+     * @param audio the audio stream
+     * @return the result
+     */
+    public ExplainResult explain(InputStream audio) {
+        return explain(ExplainRequest.builder().audio(audio).build());
+    }
+
+    /**
      * {@code POST /v1/transcribe}: a word transcript with chunk boundaries.
      *
      * @param request the request

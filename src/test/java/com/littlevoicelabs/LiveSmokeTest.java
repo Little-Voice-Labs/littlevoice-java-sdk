@@ -6,13 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * Calls a real server. Skipped unless LITTLEVOICE_LIVE_BASE_URL is set. Clip paths default to the
  * littlevoice server repo checked out next to this one, and can be overridden with
- * LITTLEVOICE_LIVE_CLIP and LITTLEVOICE_LIVE_READ_CLIP. Read and transcribe also need
+ * LITTLEVOICE_LIVE_CLIP and LITTLEVOICE_LIVE_READ_CLIP. Read, transcribe and explain also need
  * LITTLEVOICE_LIVE_READ=1 (they use the word service).
  */
 @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_BASE_URL", matches = ".+")
@@ -89,5 +90,22 @@ class LiveSmokeTest {
         Path audio = clip("LITTLEVOICE_LIVE_READ_CLIP", "../littlevoice/harness/sets/planted/short_errors.wav");
         TranscribeResult r = client().transcribe(audio);
         assertTrue(r.text().contains("Sam has a big dog"), r.text());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
+    void explain() {
+        Path audio = clip("LITTLEVOICE_LIVE_READ_CLIP", "../littlevoice/harness/sets/planted/short_errors.wav");
+        ExplainResult r = client().explain(ExplainRequest.builder()
+                .audio(audio)
+                .prompt("What happened to Sam's dog?")
+                .keyTerms(List.of("dog", "ball", "because"))
+                .build());
+        assertFalse(r.transcript().isBlank());
+        assertFalse(r.words().isEmpty());
+        assertEquals(List.of("dog", "ball", "because"), r.keyTerms().stream().map(KeyTerm::term).toList());
+        assertTrue(r.keyTerms().get(0).said());
+        assertEquals("What happened to Sam's dog?", r.prompt());
+        assertTrue(r.timing().durationS() > 0);
     }
 }

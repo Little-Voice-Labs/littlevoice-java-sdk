@@ -20,6 +20,16 @@ final class Multipart {
         return this;
     }
 
+    /** One field per value, all with the same name (nothing when values is null). */
+    Multipart fields(String name, Iterable<?> values) {
+        if (values != null) {
+            for (Object value : values) {
+                field(name, value);
+            }
+        }
+        return this;
+    }
+
     Multipart file(String name, Audio audio) {
         write("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"; filename=\""
                 + escape(audio.filename) + "\"\r\nContent-Type: application/octet-stream\r\n\r\n");

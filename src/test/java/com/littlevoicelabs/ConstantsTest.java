@@ -47,6 +47,10 @@ class ConstantsTest {
                         "possible_misread", "no_timing"),
                 List.of(ReadFlags.NOISY_AUDIO, ReadFlags.FORCED_CHUNK_CUT, ReadFlags.NO_WORDS_RECOGNISED,
                         ReadFlags.SELF_CORRECTION_HEURISTIC, ReadFlags.POSSIBLE_MISREAD, ReadFlags.NO_TIMING));
+        assertEquals(List.of("repeat", "restart"), List.of(SelfCorrectionTypes.REPEAT, SelfCorrectionTypes.RESTART));
+        assertEquals(List.of("noisy_audio", "forced_chunk_cut", "no_words_recognised", "confidence_unavailable"),
+                List.of(ExplainFlags.NOISY_AUDIO, ExplainFlags.FORCED_CHUNK_CUT, ExplainFlags.NO_WORDS_RECOGNISED,
+                        ExplainFlags.CONFIDENCE_UNAVAILABLE));
         assertEquals(List.of("substitution", "deletion", "insertion"),
                 List.of(PhoneErrorTypes.SUBSTITUTION, PhoneErrorTypes.DELETION, PhoneErrorTypes.INSERTION));
         assertEquals(List.of("match", "substitution", "deletion", "insertion"),
@@ -89,6 +93,18 @@ class ConstantsTest {
         assertFalse(List.of(ReadWordResults.CORRECT, ReadWordResults.SUBSTITUTION, ReadWordResults.OMISSION,
                 ReadWordResults.SELF_CORRECTION, ReadWordResults.NOT_REACHED, ReadWordResults.POSSIBLE_MISREAD)
                 .contains(r.words().get(3).result()));
+    }
+
+    @Test
+    void parsedExplainValuesCompareWithTheConstants() {
+        server.reply(200, Fixtures.EXPLAIN);
+        ExplainResult r = client().explain(AUDIO);
+        assertEquals(SelfCorrectionTypes.REPEAT, r.selfCorrections().get(0).type());
+        assertEquals(SelfCorrectionTypes.RESTART, r.selfCorrections().get(1).type());
+        assertTrue(r.flags().contains(ExplainFlags.NOISY_AUDIO));
+        assertTrue(r.flags().contains(ExplainFlags.CONFIDENCE_UNAVAILABLE));
+        assertFalse(List.of(SelfCorrectionTypes.REPEAT, SelfCorrectionTypes.RESTART)
+                .contains(r.selfCorrections().get(2).type()));
     }
 
     @Test
