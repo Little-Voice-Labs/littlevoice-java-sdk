@@ -94,7 +94,9 @@ Health health = lv.health();                                     // returned for
 ```
 
 Audio can be a `Path`, a `byte[]` or an `InputStream` (read fully; you close it), with an optional
-filename. The server sniffs the format (WAV, FLAC, MP3, M4A, OGG, WebM):
+filename to name the upload. Without one, a `Path` is named after its file and anything else is sent as
+`"audio"`. Only the last part of a name is sent, never its directories, and you shouldn't put student
+names or IDs in it. The server sniffs the format (WAV, FLAC, MP3, M4A, OGG, WebM):
 
 ```java
 ScoreRequest.builder().audio(bytes, "ship.wav").text("ship").build();

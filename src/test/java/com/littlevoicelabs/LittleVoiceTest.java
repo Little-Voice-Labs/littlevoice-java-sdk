@@ -112,6 +112,37 @@ class LittleVoiceTest {
     }
 
     @Test
+    void uploadNameIsTheLastPartOfThePath() {
+        assertEquals("clip.wav", Audio.uploadName("/home/me/students/jane/clip.wav", null));
+        assertEquals("clip.wav", Audio.uploadName("C:\\Users\\me\\clip.wav", null));
+        assertEquals("clip.wav", Audio.uploadName("clip.wav", "own.wav"));
+        assertEquals("own.wav", Audio.uploadName(null, "own.wav"));
+        assertEquals("own.wav", Audio.uploadName("  ", "own.wav"));
+        assertEquals("audio", Audio.uploadName(null, null));
+        assertEquals("audio", Audio.uploadName("/tmp/dir/", null));
+    }
+
+    @Test
+    void filenameOverridesAndNeverSendsDirectories(@TempDir Path dir) throws IOException {
+        Path wav = dir.resolve("ship.wav");
+        Files.write(wav, AUDIO);
+        server.reply(200, Fixtures.SCORE_MINIMAL).reply(200, Fixtures.PHONEMES).reply(200, Fixtures.READ);
+        LittleVoice lv = client().build();
+
+        lv.score(ScoreRequest.builder().audio(wav).filename("renamed.wav").text("ship").build());
+        assertTrue(server.last().bodyText().contains("filename=\"renamed.wav\""));
+
+        lv.phonemes(PhonemesRequest.builder().audio(AUDIO, "/home/me/students/jane/clip.wav").build());
+        String body = server.last().bodyText();
+        assertTrue(body.contains("filename=\"clip.wav\""));
+        assertFalse(body.contains("jane"));
+
+        lv.read(ReadRequest.builder().audio(new ByteArrayInputStream(AUDIO)).filename("C:\\rec\\take1.webm")
+                .passage("Sam has a dog.").build());
+        assertTrue(server.last().bodyText().contains("filename=\"take1.webm\""));
+    }
+
+    @Test
     void readSendsPassageAndThreshold() {
         server.reply(200, Fixtures.READ).reply(200, Fixtures.READ);
         LittleVoice lv = client().build();

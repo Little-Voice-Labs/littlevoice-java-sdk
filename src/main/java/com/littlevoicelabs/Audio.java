@@ -28,16 +28,29 @@ final class Audio {
         try {
             if (path != null) {
                 Path name = path.getFileName();
-                return new Audio(Files.readAllBytes(path),
-                        filename != null ? filename : name != null ? name.toString() : "audio");
+                return new Audio(Files.readAllBytes(path), uploadName(filename, name != null ? name.toString() : null));
             }
             if (bytes != null) {
-                return new Audio(bytes.clone(), filename != null ? filename : "audio");
+                return new Audio(bytes.clone(), uploadName(filename, null));
             }
-            return new Audio(stream.readAllBytes(), filename != null ? filename : "audio");
+            return new Audio(stream.readAllBytes(), uploadName(filename, null));
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read audio: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * The name sent with the upload: the caller's filename, else the file's own name, else
+     * "audio". Only the last part of a path is sent, so no directory names leave the machine.
+     */
+    static String uploadName(String filename, String own) {
+        String chosen = filename != null && !filename.isBlank() ? filename : own;
+        if (chosen == null) {
+            return "audio";
+        }
+        String[] parts = chosen.split("[\\\\/]", -1);
+        String last = parts.length == 0 ? "" : parts[parts.length - 1].trim();
+        return last.isEmpty() ? "audio" : last;
     }
 
     /** Shared audio setters for the request builders. */
