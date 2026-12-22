@@ -6,7 +6,6 @@ import java.util.List;
 /**
  * Result of {@code POST /v1/phonemes}: the IPA the model heard, with symbol timings.
  *
- * @param model              the phonetic model
  * @param littlevoiceVersion server version
  * @param heardIpa           IPA heard, in scoring form
  * @param heardIpaRaw        the model's raw output
@@ -18,7 +17,6 @@ import java.util.List;
  * @param raw                the raw JSON body
  */
 public record PhonemesResult(
-        ModelInfo model,
         String littlevoiceVersion,
         String heardIpa,
         String heardIpaRaw,

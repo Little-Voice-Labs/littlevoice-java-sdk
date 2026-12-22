@@ -241,7 +241,6 @@ class LittleVoiceTest {
         assertTrue(t.chunks().get(0).forcedCut());
         assertEquals(21.5, t.audioQuality().snrDb());
         assertEquals(1.2, t.gpuSeconds());
-        assertNull(t.models().phonetic());
     }
 
     @Test
@@ -481,7 +480,6 @@ class LittleVoiceTest {
         assertEquals("gop", r.mode());
         assertEquals(50.0, r.gopThreshold());
         assertEquals(72, r.meanScore());
-        assertEquals("abc123", r.model().revision());
         assertEquals("0.4.0", r.littlevoiceVersion());
         assertEquals(3, r.counts().expectedPhones());
         ScoredWord w = r.words().get(0);
@@ -535,7 +533,6 @@ class LittleVoiceTest {
         assertNull(r.audioQuality().snrDb());
         assertTrue(r.audioQuality().noisy());
         assertNull(r.gpuSeconds());
-        assertEquals("p", r.models().phonetic().id());
         assertEquals(40.0, r.misreadThreshold());
     }
 
@@ -544,9 +541,6 @@ class LittleVoiceTest {
         server.reply(200, Fixtures.EXPLAIN);
         ExplainResult r = client().build().explain(ExplainRequest.builder().audio(AUDIO)
                 .prompt("How did you solve 23 + 18?").keyTerms(List.of("tens", "regroup", "because")).build());
-        assertEquals("w", r.models().word().id());
-        assertEquals("p", r.models().phonetic().id());
-        assertEquals("2", r.models().phonetic().revision());
         assertEquals("0.5.0", r.littlevoiceVersion());
         assertEquals("um I put the the tens together no I mean I regrouped", r.transcript());
         assertEquals("How did you solve 23 + 18?", r.prompt());
@@ -702,7 +696,7 @@ class LittleVoiceTest {
         assertTrue(ok.isOk());
         assertEquals(4, ok.threads());
         assertEquals("configured", ok.wordService());
-        assertEquals("w", ok.wordModel().id());
+        assertEquals("0.4.0", ok.littlevoiceVersion());
         assertEquals("/healthz", server.last().path());
 
         Health loading = lv.health();

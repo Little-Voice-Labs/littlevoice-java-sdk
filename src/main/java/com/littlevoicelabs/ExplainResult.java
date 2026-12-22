@@ -11,7 +11,6 @@ import java.util.List;
  * <p>Times are seconds from the start of the audio. Word indexes ({@code afterWord},
  * {@code beforeWord}, {@code index}, {@link SelfCorrection#words()}) index into {@link #words()}.
  *
- * @param models             the word and phonetic models
  * @param littlevoiceVersion server version
  * @param transcript         the child's words, fillers and restarts included
  * @param words              each word with its times and confidence (never null)
@@ -35,7 +34,6 @@ import java.util.List;
  * @param raw                the raw JSON body
  */
 public record ExplainResult(
-        ReadModels models,
         String littlevoiceVersion,
         String transcript,
         List<ExplainWord> words,

@@ -7,7 +7,6 @@ import java.util.List;
  * Result of {@code POST /v1/score}: expected vs heard sounds, per-word results and phone error rate.
  * Scores support a teacher's judgment; they are not a diagnosis or placement decision.
  *
- * @param model              the phonetic model
  * @param littlevoiceVersion server version
  * @param mode               "match" or "gop": see {@link ScoreModes}
  * @param gopThreshold       gop mode: the threshold used, else null
@@ -28,7 +27,6 @@ import java.util.List;
  * @param raw                the raw JSON body
  */
 public record ScoreResult(
-        ModelInfo model,
         String littlevoiceVersion,
         String mode,
         Double gopThreshold,

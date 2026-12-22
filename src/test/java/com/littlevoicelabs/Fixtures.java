@@ -4,7 +4,7 @@ package com.littlevoicelabs;
 final class Fixtures {
     private Fixtures() {}
 
-    static final String META = "\"model\":{\"id\":\"facebook/wav2vec2-lv-60-espeak-cv-ft\",\"revision\":\"abc123\"},\"littlevoice_version\":\"0.4.0\"";
+    static final String META = "\"littlevoice_version\":\"0.4.0\"";
 
     static final String USAGE = "{\"tier\":\"payg\",\"price_plan\":\"payg-2025\",\"rate_usd_per_minute\":0.045,"
             + "\"this_call_seconds\":2,\"this_call_cost_usd\":0.0015,\"requests_per_minute_limit\":60,"
@@ -37,7 +37,7 @@ final class Fixtures {
     static final String PHONEMES = "{" + META + ",\"heard_ipa\":\"ʃ ɪ p\",\"heard_ipa_raw\":\"ʃɪp\","
             + "\"symbols\":[{\"symbol\":\"ʃ\",\"start\":0.1,\"end\":0.2}],\"duration_s\":0.8,\"inference_s\":0.1,\"processing_s\":0.2}";
 
-    static final String READ = "{\"models\":{\"word\":{\"id\":\"w\",\"revision\":\"1\"},\"phonetic\":{\"id\":\"p\",\"revision\":\"2\"}},"
+    static final String READ = "{"
             + "\"littlevoice_version\":\"0.4.0\",\"passage_words\":4,\"attempted_words\":4,\"correct_words\":3,"
             + "\"possible_misread_words\":1,\"accuracy\":0.75,\"words_correct_per_minute\":42.5,\"reading_seconds\":4.2,"
             + "\"words\":[{\"index\":0,\"word\":\"Sam\",\"result\":\"correct\",\"expected_ipa\":\"s æ m\",\"heard_ipa\":\"s æ m\",\"score\":88,\"start\":0.1,\"end\":0.4},"
@@ -51,8 +51,7 @@ final class Fixtures {
             + "\"duration_s\":4.5,\"phonetic_s\":0.3,\"phonetic_on\":\"cpu\",\"word_service_s\":1.1,\"gpu_seconds\":null,"
             + "\"processing_s\":1.6,\"usage\":" + USAGE_CUSTOM + "}";
 
-    static final String EXPLAIN = "{\"models\":{\"word\":{\"id\":\"w\",\"revision\":\"1\",\"backend\":\"x\"},"
-            + "\"phonetic\":{\"id\":\"p\",\"revision\":\"2\",\"quantized\":\"int8\"}},\"littlevoice_version\":\"0.5.0\","
+    static final String EXPLAIN = "{\"littlevoice_version\":\"0.5.0\","
             + "\"transcript\":\"um I put the the tens together no I mean I regrouped\","
             + "\"words\":[{\"word\":\"um\",\"start\":0.2,\"end\":0.4,\"confidence\":0.91,\"filler\":true},"
             + "{\"word\":\"I\",\"start\":0.5,\"end\":0.6,\"confidence\":0.98},"
@@ -86,7 +85,7 @@ final class Fixtures {
             + "\"processing_s\":1.9,\"prompt\":\"How did you solve 23 + 18?\",\"usage\":" + USAGE + "}";
 
     /** An explanation with nothing recognised: optional fields absent, nullable ones null. */
-    static final String EXPLAIN_EMPTY = "{\"models\":{\"word\":{\"id\":\"w\",\"revision\":\"1\"},\"phonetic\":{\"id\":\"p\",\"revision\":\"2\"}},"
+    static final String EXPLAIN_EMPTY = "{"
             + "\"littlevoice_version\":\"0.5.0\",\"transcript\":\"\",\"words\":[],"
             + "\"timing\":{\"duration_s\":1.0,\"speech_s\":null,\"words_per_minute\":null,\"pause_threshold_ms\":900,"
             + "\"pauses\":[],\"longest_pause_s\":0.0},"
@@ -96,7 +95,7 @@ final class Fixtures {
             + "\"duration_s\":1.0,\"phonetic_s\":0.1,\"phonetic_on\":\"cpu\",\"word_service_s\":0.3,\"gpu_seconds\":null,"
             + "\"processing_s\":0.5,\"prompt\":null}";
 
-    static final String TRANSCRIBE = "{\"models\":{\"word\":{\"id\":\"w\",\"revision\":\"1\"}},\"littlevoice_version\":\"0.4.0\","
+    static final String TRANSCRIBE = "{\"littlevoice_version\":\"0.4.0\","
             + "\"text\":\"Sam has a big dog\",\"chunks\":[{\"index\":0,\"start\":0,\"end\":2,\"forced_cut\":true,\"text\":\"Sam has a big dog\"}],"
             + "\"audio_quality\":{\"snr_db\":21.5,\"speech_seconds\":1.8,\"noisy\":false},\"duration_s\":2.0,"
             + "\"word_service_s\":0.9,\"gpu_seconds\":1.2,\"processing_s\":1.0}";
@@ -104,8 +103,7 @@ final class Fixtures {
     static final String G2P = "{" + META + ",\"text\":\"ship red\",\"expected_ipa\":\"ʃ ɪ p ɹ ɛ d\","
             + "\"words\":[{\"word\":\"ship\",\"ipa\":[\"ʃ ɪ p\"],\"source\":\"lexicon\"},{\"word\":\"red\",\"ipa\":[\"ɹ ɛ d\"],\"source\":\"lexicon\"}]}";
 
-    static final String HEALTH_OK = "{\"status\":\"ok\",\"threads\":4," + META + ",\"word_service\":\"configured\","
-            + "\"word_model\":{\"id\":\"w\",\"revision\":\"1\"}}";
+    static final String HEALTH_OK = "{\"status\":\"ok\",\"threads\":4," + META + ",\"word_service\":\"configured\"}";
 
     static final String HEALTH_LOADING = "{\"status\":\"loading\",\"detail\":null,\"word_service\":\"down\"," + META + "}";
 

@@ -8,7 +8,6 @@ import java.util.List;
  * correct per minute. Scores support a teacher's judgment; they are not a diagnosis or placement
  * decision.
  *
- * @param models                the word and phonetic models
  * @param littlevoiceVersion    server version
  * @param passageWords          words in the passage
  * @param attemptedWords        words attempted
@@ -35,7 +34,6 @@ import java.util.List;
  * @param raw                   the raw JSON body
  */
 public record ReadResult(
-        ReadModels models,
         String littlevoiceVersion,
         int passageWords,
         int attemptedWords,

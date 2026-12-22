@@ -6,7 +6,6 @@ import java.util.List;
 /**
  * Result of {@code POST /v1/transcribe}: a word transcript with chunk boundaries.
  *
- * @param models             the word model
  * @param littlevoiceVersion server version
  * @param text               the transcript
  * @param chunks             audio chunks (never null)
@@ -19,7 +18,6 @@ import java.util.List;
  * @param raw                the raw JSON body
  */
 public record TranscribeResult(
-        ReadModels models,
         String littlevoiceVersion,
         String text,
         List<Chunk> chunks,

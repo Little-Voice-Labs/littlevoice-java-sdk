@@ -6,7 +6,6 @@ import java.util.List;
 /**
  * Result of {@code GET /v1/g2p}: the expected IPA for some text, as the scorer compares it.
  *
- * @param model              the phonetic model
  * @param littlevoiceVersion server version
  * @param text               the text looked up
  * @param expectedIpa        expected IPA (first variant of each word)
@@ -15,7 +14,6 @@ import java.util.List;
  * @param raw                the raw JSON body
  */
 public record G2PResult(
-        ModelInfo model,
         String littlevoiceVersion,
         String text,
         String expectedIpa,
