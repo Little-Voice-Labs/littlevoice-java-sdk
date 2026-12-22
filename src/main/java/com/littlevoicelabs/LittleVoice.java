@@ -20,9 +20,14 @@ import java.util.concurrent.ThreadLocalRandom;
  * Client for the Little Voice API, which scores children's speech.
  *
  * <pre>{@code
- * LittleVoice lv = LittleVoice.builder().apiKey(System.getenv("LITTLEVOICE_API_KEY")).build();
- * ScoreResult r = lv.score(ScoreRequest.builder().audio(Path.of("ship.wav")).text("ship").build());
+ * LittleVoice lv = LittleVoice.builder().build();   // reads LITTLEVOICE_API_KEY
+ * ScoreResult r = lv.score(Samples.word().audio(), Samples.word().text());
+ * ScoreResult mine = lv.score("ship.wav", "ship");  // a file path, an http(s) URL or byte[]
  * }</pre>
+ *
+ * <p>Audio can be a file path ({@code String} or {@link Path}), an http(s) URL ({@code String} or
+ * {@link URI}, in the request builders), {@code byte[]} or an {@link InputStream}. A URL is
+ * downloaded once, before the API request, without your API key.
  *
  * <p>Instances are thread-safe and meant to be reused. Every method throws an unchecked
  * {@link LittleVoiceException} subclass on failure; connection errors, timeouts, 408/502/503/504
@@ -119,8 +124,18 @@ public final class LittleVoice {
      */
     public PhonemesResult phonemes(PhonemesRequest request) {
         Objects.requireNonNull(request, "request");
-        Multipart form = new Multipart().file("audio", request.audio);
+        Multipart form = new Multipart().file("audio", resolve(request.audio));
         return post("/v1/phonemes", form, PhonemesResult.class);
+    }
+
+    /**
+     * {@code POST /v1/phonemes} for a file path, or an http(s) URL.
+     *
+     * @param audio a file path, or a URL starting with {@code http://} or {@code https://}
+     * @return the result
+     */
+    public PhonemesResult phonemes(String audio) {
+        return phonemes(PhonemesRequest.builder().audio(audio).build());
     }
 
     /**
@@ -162,13 +177,48 @@ public final class LittleVoice {
     public ScoreResult score(ScoreRequest request) {
         Objects.requireNonNull(request, "request");
         Multipart form = new Multipart()
-                .file("audio", request.audio)
+                .file("audio", resolve(request.audio))
                 .field("text", request.text)
                 .field("expected_ipa", request.expectedIpa)
                 .field("tolerance", request.tolerance)
                 .field("mode", request.mode)
                 .field("gop_threshold", request.gopThreshold);
         return post("/v1/score", form, ScoreResult.class);
+    }
+
+    /**
+     * {@code POST /v1/score} for a file path or http(s) URL and the words the child was meant to
+     * say, with the server's default options. For scores per word and sound, use
+     * {@link ScoreRequest.Builder#scores(boolean)}.
+     *
+     * @param audio a file path, or a URL starting with {@code http://} or {@code https://}
+     * @param text  the words the child was meant to say
+     * @return the result
+     */
+    public ScoreResult score(String audio, String text) {
+        return score(ScoreRequest.builder().audio(audio).text(text).build());
+    }
+
+    /**
+     * {@code POST /v1/score} for an audio file and the words the child was meant to say.
+     *
+     * @param audio the audio file
+     * @param text  the words the child was meant to say
+     * @return the result
+     */
+    public ScoreResult score(Path audio, String text) {
+        return score(ScoreRequest.builder().audio(audio).text(text).build());
+    }
+
+    /**
+     * {@code POST /v1/score} for audio bytes and the words the child was meant to say.
+     *
+     * @param audio the audio bytes
+     * @param text  the words the child was meant to say
+     * @return the result
+     */
+    public ScoreResult score(byte[] audio, String text) {
+        return score(ScoreRequest.builder().audio(audio).text(text).build());
     }
 
     /**
@@ -180,10 +230,43 @@ public final class LittleVoice {
     public ReadResult read(ReadRequest request) {
         Objects.requireNonNull(request, "request");
         Multipart form = new Multipart()
-                .file("audio", request.audio)
+                .file("audio", resolve(request.audio))
                 .field("passage", request.passage)
                 .field("misread_threshold", request.misreadThreshold);
         return post("/v1/read", form, ReadResult.class);
+    }
+
+    /**
+     * {@code POST /v1/read} for a file path or http(s) URL and the passage the child read.
+     *
+     * @param audio   a file path, or a URL starting with {@code http://} or {@code https://}
+     * @param passage the passage the child read
+     * @return the result
+     */
+    public ReadResult read(String audio, String passage) {
+        return read(ReadRequest.builder().audio(audio).passage(passage).build());
+    }
+
+    /**
+     * {@code POST /v1/read} for an audio file and the passage the child read.
+     *
+     * @param audio   the audio file
+     * @param passage the passage the child read
+     * @return the result
+     */
+    public ReadResult read(Path audio, String passage) {
+        return read(ReadRequest.builder().audio(audio).passage(passage).build());
+    }
+
+    /**
+     * {@code POST /v1/read} for audio bytes and the passage the child read.
+     *
+     * @param audio   the audio bytes
+     * @param passage the passage the child read
+     * @return the result
+     */
+    public ReadResult read(byte[] audio, String passage) {
+        return read(ReadRequest.builder().audio(audio).passage(passage).build());
     }
 
     /**
@@ -196,7 +279,7 @@ public final class LittleVoice {
     public ExplainResult explain(ExplainRequest request) {
         Objects.requireNonNull(request, "request");
         Multipart form = new Multipart()
-                .file("audio", request.audio)
+                .file("audio", resolve(request.audio))
                 .field("prompt", request.prompt)
                 .field("key_terms", keyTermsJson(request.keyTerms))
                 .field("pause_threshold_ms", request.pauseThresholdMs)
@@ -214,6 +297,16 @@ public final class LittleVoice {
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("could not encode key terms", e);
         }
+    }
+
+    /**
+     * {@code POST /v1/explain} for a file path or http(s) URL, with no prompt or key terms.
+     *
+     * @param audio a file path, or a URL starting with {@code http://} or {@code https://}
+     * @return the result
+     */
+    public ExplainResult explain(String audio) {
+        return explain(ExplainRequest.builder().audio(audio).build());
     }
 
     /**
@@ -255,8 +348,18 @@ public final class LittleVoice {
      */
     public TranscribeResult transcribe(TranscribeRequest request) {
         Objects.requireNonNull(request, "request");
-        Multipart form = new Multipart().file("audio", request.audio);
+        Multipart form = new Multipart().file("audio", resolve(request.audio));
         return post("/v1/transcribe", form, TranscribeResult.class);
+    }
+
+    /**
+     * {@code POST /v1/transcribe} for a file path, or an http(s) URL.
+     *
+     * @param audio a file path, or a URL starting with {@code http://} or {@code https://}
+     * @return the result
+     */
+    public TranscribeResult transcribe(String audio) {
+        return transcribe(TranscribeRequest.builder().audio(audio).build());
     }
 
     /**
@@ -302,6 +405,89 @@ public final class LittleVoice {
         }
         String query = "?text=" + URLEncoder.encode(text, StandardCharsets.UTF_8).replace("+", "%20");
         return send("GET", "/v1/g2p" + query, null, null, G2PResult.class, false);
+    }
+
+    // ---- audio from a URL -------------------------------------------------------------------
+
+    /** The largest audio download accepted, in bytes (50 MB). */
+    static final long MAX_DOWNLOAD_BYTES = 50L * 1024 * 1024;
+    private static final int MAX_DOWNLOAD_REDIRECTS = 10;
+
+    /** The audio with its bytes: downloads a URL once, so retries resend the same bytes. */
+    private Audio resolve(Audio audio) {
+        if (audio.url == null) {
+            return audio;
+        }
+        return Audio.downloaded(download(audio.url), audio.filename, audio.url);
+    }
+
+    /**
+     * Downloads audio with the client's HTTP client and timeout, no retries, following redirects.
+     * Sends none of the client's headers (no API key, no Little Voice User-Agent) to the URL's host.
+     */
+    private byte[] download(URI url) {
+        String shown = withoutQuery(url);
+        URI current = url;
+        for (int hop = 0; ; hop++) {
+            HttpRequest request = HttpRequest.newBuilder(current).timeout(timeout).GET().build();
+            HttpResponse<InputStream> response;
+            try {
+                response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+            } catch (HttpTimeoutException e) {
+                throw new ApiTimeoutException("Could not download audio from " + shown + ": timed out after "
+                        + timeout.toMillis() + " ms", e);
+            } catch (IOException e) {
+                throw new ApiConnectionException("Could not download audio from " + shown + ": " + describeCause(e), e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new ApiConnectionException("Interrupted downloading audio from " + shown, e);
+            }
+            int status = response.statusCode();
+            try (InputStream body = response.body()) {
+                if (status >= 300 && status < 400 && response.headers().firstValue("Location").isPresent()) {
+                    // The HttpClient follows most redirects itself; this covers one built without that.
+                    if (hop >= MAX_DOWNLOAD_REDIRECTS) {
+                        throw new LittleVoiceException("Could not download audio from " + shown + ": too many redirects", null);
+                    }
+                    current = Audio.checkUrl(current.resolve(response.headers().firstValue("Location").get()));
+                    continue;
+                }
+                if (status < 200 || status >= 300) {
+                    throw new LittleVoiceException("Could not download audio from " + shown + ": HTTP " + status, null);
+                }
+                long length = response.headers().firstValueAsLong("Content-Length").orElse(-1);
+                if (length > MAX_DOWNLOAD_BYTES) {
+                    throw tooLarge(shown);
+                }
+                byte[] bytes = body.readNBytes((int) MAX_DOWNLOAD_BYTES + 1);
+                if (bytes.length > MAX_DOWNLOAD_BYTES) {
+                    throw tooLarge(shown);
+                }
+                return bytes;
+            } catch (IllegalArgumentException e) {
+                throw new LittleVoiceException("Could not download audio from " + shown + ": bad redirect: "
+                        + e.getMessage(), e);
+            } catch (IOException e) {
+                throw new ApiConnectionException("Could not download audio from " + shown + ": " + describeCause(e), e);
+            }
+        }
+    }
+
+    private static LittleVoiceException tooLarge(String shown) {
+        return new LittleVoiceException("Could not download audio from " + shown + ": larger than 50 MB", null);
+    }
+
+    /** The URL without its query or fragment, which may hold a signed token. */
+    static String withoutQuery(URI url) {
+        String s = url.toString();
+        int cut = s.length();
+        for (char c : new char[] {'?', '#'}) {
+            int i = s.indexOf(c);
+            if (i >= 0 && i < cut) {
+                cut = i;
+            }
+        }
+        return s.substring(0, cut);
     }
 
     // ---- transport ------------------------------------------------------------------------
@@ -482,9 +668,6 @@ public final class LittleVoice {
         return text.length() <= 200 ? text : text.substring(0, 200);
     }
 
-    // ---- builder --------------------------------------------------------------------------
-
-    /** Configures a {@link LittleVoice} client. */
     /** The URL a request went to, without its query string (which may hold the caller's text). */
     private String target(String path) {
         int query = path.indexOf('?');
@@ -543,6 +726,9 @@ public final class LittleVoice {
         return cause != null && message.equals(cause.toString()) ? null : message;
     }
 
+    // ---- builder --------------------------------------------------------------------------
+
+    /** Configures a {@link LittleVoice} client. */
     public static final class Builder {
         private String apiKey;
         private boolean apiKeySet;

@@ -1,3 +1,5 @@
+import java.util.zip.ZipFile
+
 plugins {
     `java-library`
     `maven-publish`
@@ -45,7 +47,8 @@ tasks.test {
     }
 }
 
-// examples/ compiles against the library; run with: ./gradlew quickstart --args="ship.wav ship"
+// examples/ compiles against the library. `./gradlew quickstart` scores the bundled sample;
+// add --args="ship.wav ship" to score your own recording.
 val examples by sourceSets.creating {
     java.srcDir("examples")
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().runtimeClasspath
@@ -53,14 +56,32 @@ val examples by sourceSets.creating {
 }
 
 tasks.register<JavaExec>("quickstart") {
-    description = "Runs examples/Quickstart.java. Pass the audio path and text with --args."
+    description = "Runs examples/Quickstart.java on the bundled sample, or on --args=\"<audio> <text>\"."
     group = "application"
     classpath = examples.runtimeClasspath
     mainClass.set("Quickstart")
 }
 
+// The bundled sample recordings must ship inside the jar.
+val verifySamplesInJar by tasks.registering {
+    description = "Checks that the jar contains the bundled sample recordings."
+    group = "verification"
+    val jarFile = tasks.jar.flatMap { it.archiveFile }
+    inputs.file(jarFile)
+    doLast {
+        val names = ZipFile(jarFile.get().asFile).use { zip ->
+            zip.entries().asSequence().map { it.name }.toSet()
+        }
+        for (sample in listOf("word", "reading", "explanation")) {
+            val entry = "com/littlevoicelabs/samples/$sample.ogg"
+            check(entry in names) { "$entry is missing from ${jarFile.get().asFile.name}" }
+        }
+    }
+}
+
 tasks.check {
     dependsOn(tasks.named("compileExamplesJava"))
+    dependsOn(verifySamplesInJar)
 }
 
 publishing {

@@ -5,22 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Path;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
- * Calls a real server. Skipped unless LITTLEVOICE_LIVE_BASE_URL is set. Clip paths default to the
- * littlevoice server repo checked out next to this one, and can be overridden with
- * LITTLEVOICE_LIVE_CLIP and LITTLEVOICE_LIVE_READ_CLIP. Read, transcribe and explain also need
- * LITTLEVOICE_LIVE_READ=1 (they use the word service).
+ * Calls a real server with the bundled samples. Skipped unless LITTLEVOICE_LIVE_BASE_URL is set.
+ * Read, transcribe and explain also need LITTLEVOICE_LIVE_READ=1 (they use the word service).
  */
 @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_BASE_URL", matches = ".+")
 class LiveSmokeTest {
-    private static final String PASSAGE = "Sam has a big brown dog. The dog likes to run in the park. "
-            + "One day the dog ran after a red ball. Sam ran too, and they both fell in the grass.";
-
     private static LittleVoice client() {
         return LittleVoice.builder()
                 .baseUrl(System.getenv("LITTLEVOICE_LIVE_BASE_URL"))
@@ -28,18 +21,9 @@ class LiveSmokeTest {
                 .build();
     }
 
-    private static Path clip(String env, String fallback) {
-        String path = System.getenv(env);
-        return Path.of(path != null && !path.isBlank() ? path : fallback);
-    }
-
-    private static Path shipRed() {
-        return clip("LITTLEVOICE_LIVE_CLIP", "../littlevoice/tests/fixtures/clips/ship_red.wav");
-    }
-
     @Test
     void phonemes() {
-        PhonemesResult r = client().phonemes(shipRed());
+        PhonemesResult r = client().phonemes(Samples.word().audio());
         assertFalse(r.heardIpa().isBlank());
         assertFalse(r.symbols().isEmpty());
         assertTrue(r.durationS() > 0);
@@ -47,18 +31,22 @@ class LiveSmokeTest {
 
     @Test
     void scoreMatch() {
-        ScoreResult r = client().score(ScoreRequest.builder().audio(shipRed()).text("ship red").build());
-        assertEquals("match", r.mode());
+        ScoreResult r = client().score(Samples.word().audio(), Samples.word().text());
+        assertEquals(ScoreModes.MATCH, r.mode());
         assertEquals(2, r.words().size());
         assertTrue(r.counts().expectedPhones() > 0);
     }
 
     @Test
-    void scoreGop() {
-        ScoreResult r = client().score(ScoreRequest.builder().audio(shipRed()).text("ship red").mode("gop").build());
-        assertEquals("gop", r.mode());
+    void scoreWithScores() {
+        Samples.WordSample sample = Samples.word();
+        ScoreResult r = client().score(ScoreRequest.builder()
+                .audio(sample.audio(), sample.filename()).text(sample.text()).scores(true).build());
+        assertEquals(ScoreModes.GOP, r.mode());
         assertNotNull(r.gopThreshold());
-        assertTrue(r.words().stream().anyMatch(w -> !w.phoneScores().isEmpty()));
+        assertEquals(2, r.words().size());
+        assertTrue(r.words().stream().allMatch(ScoredWord::correct), r.raw().toString());
+        assertTrue(r.words().stream().allMatch(w -> !w.phoneScores().isEmpty()));
     }
 
     @Test
@@ -76,36 +64,36 @@ class LiveSmokeTest {
     @Test
     @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
     void read() {
-        Path audio = clip("LITTLEVOICE_LIVE_READ_CLIP", "../littlevoice/harness/sets/planted/short_errors.wav");
-        ReadResult r = client().read(ReadRequest.builder().audio(audio).passage(PASSAGE).build());
-        assertEquals(33, r.passageWords());
-        assertTrue(r.words().stream().anyMatch(w -> !"correct".equals(w.result())));
-        assertFalse(r.insertions().isEmpty());
+        Samples.ReadingSample sample = Samples.reading();
+        ReadResult r = client().read(sample.audio(), sample.passage());
+        assertEquals(20, r.passageWords());
+        assertTrue(r.words().stream().anyMatch(w -> "mat".equals(w.word())
+                && ReadWordResults.SUBSTITUTION.equals(w.result())
+                && w.said() != null && w.said().toLowerCase(java.util.Locale.ROOT).contains("hat")),
+                r.raw().toString());
         assertNotNull(r.wordsCorrectPerMinute());
     }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
     void transcribe() {
-        Path audio = clip("LITTLEVOICE_LIVE_READ_CLIP", "../littlevoice/harness/sets/planted/short_errors.wav");
-        TranscribeResult r = client().transcribe(audio);
-        assertTrue(r.text().contains("Sam has a big dog"), r.text());
+        TranscribeResult r = client().transcribe(Samples.reading().audio());
+        assertTrue(r.text().toLowerCase(java.util.Locale.ROOT).contains("sunny day"), r.text());
     }
 
     @Test
     @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
     void explain() {
-        Path audio = clip("LITTLEVOICE_LIVE_READ_CLIP", "../littlevoice/harness/sets/planted/short_errors.wav");
+        Samples.ExplanationSample sample = Samples.explanation();
         ExplainResult r = client().explain(ExplainRequest.builder()
-                .audio(audio)
-                .prompt("What happened to Sam's dog?")
-                .keyTerms(List.of("dog", "ball", "because"))
+                .audio(sample.audio(), sample.filename())
+                .prompt(sample.prompt())
+                .keyTerms(sample.keyTerms())
                 .build());
         assertFalse(r.transcript().isBlank());
-        assertFalse(r.words().isEmpty());
-        assertEquals(List.of("dog", "ball", "because"), r.keyTerms().stream().map(KeyTerm::term).toList());
-        assertTrue(r.keyTerms().get(0).said());
-        assertEquals("What happened to Sam's dog?", r.prompt());
+        assertEquals(sample.keyTerms(), r.keyTerms().stream().map(KeyTerm::term).toList());
+        assertTrue(r.keyTerms().stream().allMatch(KeyTerm::said), r.raw().toString());
+        assertEquals(sample.prompt(), r.prompt());
         assertTrue(r.timing().durationS() > 0);
     }
 }

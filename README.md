@@ -1,24 +1,72 @@
 # Little Voice Java SDK
 
-Java client for the [Little Voice](https://littlevoicelabs.com) API, which scores children's speech.
-Send a recording, get JSON back as typed Java records.
+Score children's speech from Java: send a recording, get typed results back from the
+[Little Voice](https://littlevoicelabs.com) API.
 
-- Java 17+
-- One dependency: Jackson databind
-- Uses `java.net.http.HttpClient`; thread-safe, reuse one client
+## Install
+
+```kotlin
+implementation("com.littlevoicelabs:littlevoice:0.1.0")   // Gradle (Maven below)
+```
+
+Java 17+. Keep your API key on your server, never in an app or browser.
+
+## Quickstart
+
+```java
+import com.littlevoicelabs.*;
+
+LittleVoice lv = LittleVoice.builder().build();                     // key from LITTLEVOICE_API_KEY
+ScoreResult result = lv.score(Samples.word().audio(), Samples.word().text());   // bundled "ship red"
+for (ScoredWord w : result.words()) {
+    System.out.println(w.word() + ": " + (w.correct() ? "correct" : "needs work"));
+}
+```
+
+Your own recording: `lv.score("ship.wav", "ship")` (a file path, an `https://` URL or `byte[]`).
+
+## What you can call
+
+```java
+// Score words, with a 0-100 score per word and per sound
+lv.score(ScoreRequest.builder().audio("ship.wav").text("ship").scores(true).build());
+//   words(): word, correct, score, phoneScores, soundedLike, errors; meanScore()
+
+// Read a passage
+lv.read(Samples.reading().audio(), Samples.reading().passage());
+//   accuracy(), wordsCorrectPerMinute(), words(): result "substitution", said "hat" for "mat"
+
+// Explain your thinking: the child's words and features, not scores
+lv.explain(ExplainRequest.builder().audio("explanation.webm")
+        .prompt("How did you solve 23 + 18?").keyTerms("tens", "regroup", "because").build());
+//   transcript(), keyTerms(): term, said, count, times; timing(), fillers(), selfCorrections()
+
+lv.phonemes("ship.wav");     // heardIpa(), symbols() with timings
+lv.transcribe("read.webm");  // text(), chunks()
+lv.g2p("ship red");          // expectedIpa() for text, no audio
+```
 
 > **Scores support a teacher's judgment; they are not a diagnosis or placement decision.**
 > Keep this sentence in any UI that shows Little Voice scores.
 
-## Install
+Try it from this repo: `./gradlew quickstart` scores the bundled sample;
+`./gradlew quickstart --args="ship.wav ship"` scores yours ([`examples/Quickstart.java`](examples/Quickstart.java)).
 
-Gradle (Kotlin DSL):
+---
 
-```kotlin
-implementation("com.littlevoicelabs:littlevoice:0.1.0")
-```
+## Reference
 
-Maven:
+- [Install with Maven](#install-with-maven)
+- [Audio inputs](#audio-inputs)
+- [Bundled samples](#bundled-samples)
+- [score](#score) · [read](#read) · [explain](#explain) · [phonemes, transcribe, g2p, health](#phonemes-transcribe-g2p-health)
+- [Results](#results) · [Usage](#usage)
+- [Configuration](#configuration) · [Local server](#local-server)
+- [Errors and retries](#errors-and-retries)
+- [Named values](#named-values)
+- [Building and testing](#building-and-testing)
+
+### Install with Maven
 
 ```xml
 <dependency>
@@ -28,95 +76,81 @@ Maven:
 </dependency>
 ```
 
-## Quickstart: score a word
+One dependency (Jackson databind). Uses `java.net.http.HttpClient`; clients are thread-safe, so
+reuse one.
 
-```java
-import com.littlevoicelabs.*;
-import java.nio.file.Path;
+### Audio inputs
 
-LittleVoice lv = LittleVoice.builder().apiKey(System.getenv("LITTLEVOICE_API_KEY")).build();
+Every audio method takes audio as:
 
-ScoreResult result = lv.score(ScoreRequest.builder()
-        .audio(Path.of("ship.wav"))
-        .text("ship")
-        .mode("gop")              // optional: "match" (default) or "gop"
-        .build());
+| Form | One-line call | Request builder | Upload filename |
+|---|---|---|---|
+| File path | `lv.score("ship.wav", text)`, `lv.score(Path.of(...), text)` | `.audio("ship.wav")`, `.audio(Path)` | the file's name |
+| http(s) URL | `lv.score("https://.../ship.wav", text)` | `.audio("https://...")`, `.audio(URI)` | the URL's last path segment, else `audio` |
+| Bytes | `lv.score(bytes, text)` | `.audio(bytes)`, `.audio(bytes, "ship.wav")` | `audio` |
+| Stream | `lv.phonemes(stream)` (also `transcribe`, `explain`) | `.audio(stream)`, `.audio(stream, "clip.webm")` | `audio` |
 
-System.out.println(result.heardIpa() + " (PER " + result.phoneErrorRate() + ")");
-ScoredWord word = result.words().get(0);
-System.out.println(word.word() + " correct=" + word.correct() + " score=" + word.score());
-System.out.println(word.phoneScores().get(0));   // PhoneScore[phone=ʃ, score=31] (gop mode only)
-```
+A `String` is a URL when it starts with `http://` or `https://` (any case), otherwise a path.
+`.filename(...)` always wins. Only the last part of a name is sent, never its directories; don't
+put student names or IDs in file names. The server sniffs the format (WAV, FLAC, MP3, M4A, OGG,
+WebM). Streams are read fully when the request is built; you close them.
 
-`mode("match")` (the default) counts sound errors per word against `tolerance`.
-`mode("gop")` also returns a 0-100 goodness-of-pronunciation `score`, `soundedLike` and
-`phoneScores()` per word, plus `meanScore()`; a word scoring at least `gopThreshold` (default 50)
-is correct. There is no `phones` array; per-sound scores are in `phoneScores()`.
+A URL is downloaded once, just before the API request (so retries resend the same bytes), using
+the client's `HttpClient` and timeout, with no retries, following redirects. Your API key and the
+SDK's headers are never sent to the URL's host. A non-2xx answer or a body over 50 MB throws
+`LittleVoiceException` (`Could not download audio from https://host/path: HTTP 404`); a network
+failure throws `ApiConnectionException`. Neither is billed.
 
-Give `text`, `expectedIpa`, or both (the IPA wins). Building a `ScoreRequest` with neither throws
-`IllegalArgumentException` before any request is sent.
+One-line calls: `score(audio, text)`, `read(audio, passage)`, and `explain`, `phonemes`,
+`transcribe` with just the audio, where audio is a `String`, `Path` or `byte[]` (plus
+`InputStream` for the last three). Everything else goes through the request builders.
 
-A runnable version is in [`examples/Quickstart.java`](examples/Quickstart.java):
+### Bundled samples
 
-```sh
-export LITTLEVOICE_API_KEY=lv_live_...
-./gradlew quickstart --args="ship.wav ship"
-```
+`Samples.word()` (`audio`, `filename`, `text` = "ship red"), `Samples.reading()` (`audio`,
+`filename`, `passage`; the clip says "hat" for "mat") and `Samples.explanation()` (`audio`,
+`filename`, `prompt`, `keyTerms`) are Ogg Opus clips inside the jar. `audio()` is a fresh
+`byte[]` each call.
 
-## Read a passage
+Synthetic adult speech (Piper, public-domain LJSpeech voice), for trying the API; not children's
+speech.
 
-```java
-ReadResult reading = lv.read(ReadRequest.builder()
-        .audio(Path.of("reading.webm"))
-        .passage("Sam has a big brown dog. The dog likes to run in the park.")
-        .build());
+### score
 
-System.out.println(reading.wordsCorrectPerMinute() + " WCPM, accuracy " + reading.accuracy());
-for (ReadWord w : reading.words()) {
-    if (!"correct".equals(w.result())) {
-        System.out.println(w.index() + " " + w.word() + ": " + w.result() + " said=" + w.said());
-    }
-}
-```
+`POST /v1/score`. Give `text`, `expectedIpa`, or both (the IPA wins); neither throws
+`IllegalArgumentException` before any request.
 
-`result` is one of `correct`, `substitution`, `omission`, `self_correction`, `not_reached`,
-`possible_misread`. Enum-like fields are plain strings so a new server value never breaks parsing.
-`misreadThreshold(x)` (0 < x <= 100) sets the score below which a "correct" word is flagged
-`possible_misread`.
+| Builder option | Default | |
+|---|---|---|
+| `scores(boolean)` | off | Add a 0-100 `score` per word, `phoneScores()` per sound, `soundedLike` and `meanScore()`. |
+| `passScore(double)` | 50 | With scores: a word scoring at least this is correct (0 < x ≤ 100). Turns scores on; with `scores(false)` it's an error. |
+| `allowedErrors(int)` | 0 | Without scores: sound errors allowed per word before it's marked wrong. |
+| `expectedIpa(String)` | | Expected IPA; overrides the text lookup. |
 
-## Explain your thinking
+Older names still work: `mode("gop"/"match")` (= `scores(true/false)`, constants in `ScoreModes`),
+`gopThreshold` (= `passScore`) and `tolerance` (= `allowedErrors`). Giving a new name and its old
+name with different values throws `IllegalArgumentException`. `result.mode()` still says `"gop"` or
+`"match"`. There is no `phones` array; per-sound scores are in `phoneScores()`.
 
-`explain` takes a recording of a child explaining their thinking (up to 2 minutes) and returns their
-exact words with timings, pauses, fillers, self-corrections, key terms and word confidence. These
-are features, not scores.
+### read
 
-```java
-ExplainResult explanation = lv.explain(ExplainRequest.builder()
-    .audio(Path.of("explanation.webm"))
-    .prompt("How did you solve 23 + 18?")
-    .keyTerms(List.of("tens", "regroup", "because"))
-    .build());
-System.out.println(explanation.keyTerms());
+`POST /v1/read`, a recording up to 2 minutes. `passage` is required. `misreadThreshold(x)`
+(0 < x ≤ 100) sets the score below which a "correct" word is flagged `possible_misread`.
+`ReadWord.result()` is one of `correct`, `substitution`, `omission`, `self_correction`,
+`not_reached`, `possible_misread`; `insertions()` lists insertions and repetitions.
 
-for (KeyTerm t : explanation.keyTerms()) {
-    System.out.println(t.term() + ": " + (t.said() ? "said " + t.count() + "x at " + t.times() : "not said"));
-}
-System.out.println(explanation.timing().wordsPerMinute() + " words a minute, "
-        + explanation.timing().pauses().size() + " pauses, " + explanation.fillers().count() + " fillers");
-for (SelfCorrection c : explanation.selfCorrections()) {
-    System.out.println(c.type() + ": \"" + c.said() + "\"");   // "repeat" or "restart"
-}
-```
+### explain
 
-Only the audio is required; `lv.explain(path)` also takes a `Path`, `byte[]` or `InputStream`
-directly. Optional builder fields are sent only when set:
+`POST /v1/explain`, a child explaining their thinking (up to 2 minutes). Returns their exact words
+with timings, pauses, fillers, self-corrections, key terms and word confidence: features, not
+scores. Only the audio is required; options are sent only when set:
 
 | Builder option | Sent as | Notes |
 |---|---|---|
 | `prompt(String)` | `prompt` | The question asked, at most 2000 characters. Returned as `prompt()`; never used for transcription. |
 | `keyTerms(List<String>)` / `keyTerms(String...)` | one `key_terms` field holding a JSON list (a term may contain a comma) | At most 50 terms, each at most 6 words / 60 characters. `keyTerms()` in the result keeps this order. |
 | `pauseThresholdMs(int)` | `pause_threshold_ms` | 200 to 5000; the server default is 700. |
-| `countLikeAsFiller(boolean)` | `count_like_as_filler` (`true`/`false`) | Count "like" as a filler; the server default is false. |
+| `countLikeAsFiller(boolean)` | `count_like_as_filler` | Count "like" as a filler; the server default is false. |
 
 `words()` holds every word, fillers included, as `ExplainWord` (`start`, `end` and `confidence` are
 null when unavailable; `filler()`, `fillerBefore()` and `timingEstimated()` are false when the server
@@ -124,36 +158,21 @@ leaves them out). Times are seconds from the start of the audio; `Pause.afterWor
 `Pause.beforeWord()`, `InferredFiller.beforeWord()`, `LowConfidenceWord.index()` and
 `SelfCorrection.words()` (first and last) are indexes into `words()`. `timing()` has `speechS`,
 `wordsPerMinute` (non-filler words; null with no speech), `pauses` and `longestPauseS`; `fillers()`
-has `count`, `words`, `inferred` and `approximate`; `lowConfidenceWords()` lists words the model was
-unsure of. Errors are the same as for `read`, including the Free tier `daily_passage_limit`.
+has `count`, `words`, `inferred` and `approximate`; `selfCorrections()` are `repeat` or `restart`.
+Errors are the same as for `read`, including the Free tier `daily_passage_limit`.
 
-## Other methods
+### phonemes, transcribe, g2p, health
 
-```java
-PhonemesResult heard = lv.phonemes(Path.of("ship.wav"));        // IPA heard, with symbol timings
-TranscribeResult text = lv.transcribe(Path.of("reading.webm"));  // word transcript, up to 60 s
-G2PResult ipa = lv.g2p("ship red");                              // expected IPA for text
-Health health = lv.health();                                     // returned for 200 and 503
-```
+`phonemes(audio)`: the IPA heard, with symbol timings. `transcribe(audio)`: a word transcript (up
+to 60 s) with chunk boundaries. `g2p(text)`: the expected IPA for text, in the form the scorer
+compares. `health()`: returned for HTTP 200 and 503; `status()` is `"loading"` while the model
+loads, or `"error"`.
 
-Audio can be a `Path`, a `byte[]` or an `InputStream` (read fully; you close it), with an optional
-filename to name the upload. Without one, a `Path` is named after its file and anything else is sent as
-`"audio"`. Only the last part of a name is sent, never its directories, and you shouldn't put student
-names or IDs in it. The server sniffs the format (WAV, FLAC, MP3, M4A, OGG, WebM):
-
-```java
-ScoreRequest.builder().audio(bytes, "ship.wav").text("ship").build();
-PhonemesRequest.builder().audio(inputStream).filename("clip.webm").build();
-```
-
-`phonemes`, `transcribe` and `explain` also take a `Path`, `byte[]` or `InputStream` directly.
+### Results
 
 Every result record has camelCase accessors, boxed types (`Integer`, `Double`, `Boolean`) for
 fields that may be absent, empty lists/maps instead of null, and `raw()` returning the full
 response as a Jackson `JsonNode` (handy for fields newer than this SDK). Unknown fields are ignored.
-
-`health()` returns the body on HTTP 503 as well: `status()` is `"loading"` while the model loads,
-or `"error"`.
 
 ### Usage
 
@@ -171,9 +190,9 @@ if (u.nextExpiry() != null) {                                  // any tier, when
 `rateUsdPerMinute()` is the rate actually paid for the call and can be a blended value such as
 `0.04333`.
 
-## Configuration
+### Configuration
 
-| Builder option | Default | Notes |
+| `LittleVoice.builder()` option | Default | Notes |
 |---|---|---|
 | `apiKey(String)` | env `LITTLEVOICE_API_KEY` | Sent as `Authorization: Bearer <key>`. Null/blank sends no key. |
 | `baseUrl(String)` | env `LITTLEVOICE_BASE_URL`, else `https://api.littlevoicelabs.com` | Trailing `/` removed. |
@@ -181,7 +200,7 @@ if (u.nextExpiry() != null) {                                  // any tier, when
 | `maxRetries(int)` | 2 | Retries after the first attempt (up to 3 attempts). |
 | `httpClient(HttpClient)` | a new client | For proxies, custom TLS, or tests. |
 
-Every request sends `Accept: application/json` and `User-Agent: littlevoice-java/0.1.0`.
+Every API request sends `Accept: application/json` and `User-Agent: littlevoice-java/0.1.0`.
 
 ### Local server
 
@@ -191,13 +210,13 @@ A local server runs without keys:
 LittleVoice lv = LittleVoice.builder().baseUrl("http://127.0.0.1:8080").apiKey(null).build();
 ```
 
-## Errors and retries
+### Errors and retries
 
 All exceptions are unchecked. Argument problems throw `IllegalArgumentException`; everything else
 extends `LittleVoiceException`:
 
 ```
-LittleVoiceException
+LittleVoiceException                also: an audio URL that can't be downloaded (non-2xx, over 50 MB)
 ├── ApiConnectionException          network failure, no HTTP response
 │   └── ApiTimeoutException         an attempt exceeded the timeout
 └── ApiException                    any non-2xx: getStatus(), getCode(), getMessage(), getDocsUrl(),
@@ -208,8 +227,7 @@ LittleVoiceException
     └── RateLimitException          429 (getCode(): rate_limited / too_many_concurrent / daily_passage_limit)
 ```
 
-(The other SDKs call these `LittleVoiceError`, `APIError`, ... The Java SDK uses Java naming;
-the hierarchy and codes are the same.)
+(The other SDKs call these `LittleVoiceError`, `APIError`, ...; the hierarchy and codes are the same.)
 
 **429 and 402 are different things:**
 
@@ -241,10 +259,11 @@ try {
 }
 ```
 
-## Named values
+### Named values
 
 Fields with a fixed set of values are plain strings, so a value a newer server adds never breaks
-parsing. Compare them with these constants (and treat anything else as unknown):
+parsing. Compare them with these compile-time constants (they work as `switch` labels) and treat
+anything else as unknown:
 
 | Class | Values of |
 |---|---|
@@ -259,10 +278,7 @@ parsing. Compare them with these constants (and treat anything else as unknown):
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status()` and `Health.wordService()` |
 | `ErrorCodes` | `ApiException.getCode()`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
 
-They are compile-time constants, so they work as `switch` labels:
-
 ```java
-ReadResult reading = lv.read(request);
 for (ReadWord w : reading.words()) {
     switch (w.result()) {
         case ReadWordResults.CORRECT, ReadWordResults.SELF_CORRECTION -> { }
@@ -270,15 +286,12 @@ for (ReadWord w : reading.words()) {
         default -> System.out.println(w.word() + ": " + w.result());
     }
 }
-if (reading.flags().contains(ReadFlags.NOISY_AUDIO)) {
-    System.out.println("The recording was noisy: check the result by ear.");
-}
 ```
 
-## Building
+### Building and testing
 
 ```sh
-./gradlew build        # compile, unit tests, javadoc
+./gradlew build        # compile, unit tests, javadoc, and a check that the samples are in the jar
 ```
 
 No local JDK? Use Docker:
@@ -288,10 +301,9 @@ docker run --rm -u $(id -u):$(id -g) -e GRADLE_USER_HOME=/work/.gradle-home \
   -v "$PWD":/work -w /work gradle:8.10-jdk17 gradle build --no-daemon
 ```
 
-Unit tests run against an in-process fake server. Live smoke tests run only when
-`LITTLEVOICE_LIVE_BASE_URL` is set (clips default to `../littlevoice/...`; override with
-`LITTLEVOICE_LIVE_CLIP` and `LITTLEVOICE_LIVE_READ_CLIP`); the read, transcribe and explain live
-tests also need `LITTLEVOICE_LIVE_READ=1`.
+Unit tests run against an in-process fake server. Live smoke tests use the bundled samples and run
+only when `LITTLEVOICE_LIVE_BASE_URL` is set; the read, transcribe and explain live tests also need
+`LITTLEVOICE_LIVE_READ=1`.
 
 ## License
 

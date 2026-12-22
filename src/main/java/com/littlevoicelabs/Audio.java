@@ -3,40 +3,85 @@ package com.littlevoicelabs;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 
-/** Audio bytes buffered once (so retries can resend them) plus the upload filename. */
+/**
+ * Audio bytes buffered once (so retries can resend them) plus the upload filename. Audio from a
+ * URL is held as the URL until the client downloads it, just before the API request.
+ */
 final class Audio {
     final byte[] bytes;
     final String filename;
+    /** Set when the audio still has to be downloaded; {@link #bytes} is then null. */
+    final URI url;
 
-    private Audio(byte[] bytes, String filename) {
+    private Audio(byte[] bytes, String filename, URI url) {
         this.bytes = bytes;
         this.filename = filename;
+        this.url = url;
     }
 
     static Audio of(Path path, byte[] bytes, InputStream stream, String filename) {
-        int given = (path != null ? 1 : 0) + (bytes != null ? 1 : 0) + (stream != null ? 1 : 0);
+        return of(path, bytes, stream, null, filename);
+    }
+
+    static Audio of(Path path, byte[] bytes, InputStream stream, URI url, String filename) {
+        int given = (path != null ? 1 : 0) + (bytes != null ? 1 : 0) + (stream != null ? 1 : 0) + (url != null ? 1 : 0);
         if (given == 0) {
             throw new IllegalArgumentException("audio is required");
         }
         if (given > 1) {
-            throw new IllegalArgumentException("give audio once: a Path, byte[] or InputStream");
+            throw new IllegalArgumentException("give audio once: a path, URL, byte[] or InputStream");
         }
         try {
             if (path != null) {
                 Path name = path.getFileName();
-                return new Audio(Files.readAllBytes(path), uploadName(filename, name != null ? name.toString() : null));
+                return new Audio(Files.readAllBytes(path), uploadName(filename, name != null ? name.toString() : null), null);
+            }
+            if (url != null) {
+                // The filename is worked out after the download, from this URL.
+                return new Audio(null, filename, url);
             }
             if (bytes != null) {
-                return new Audio(bytes.clone(), uploadName(filename, null));
+                return new Audio(bytes.clone(), uploadName(filename, null), null);
             }
-            return new Audio(stream.readAllBytes(), uploadName(filename, null));
+            return new Audio(stream.readAllBytes(), uploadName(filename, null), null);
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read audio: " + e.getMessage(), e);
         }
+    }
+
+    /** Downloaded audio: the caller's filename, else the URL's last path segment, else "audio". */
+    static Audio downloaded(byte[] bytes, String filename, URI url) {
+        return new Audio(bytes, uploadName(filename, url.getPath()), null);
+    }
+
+    /** True for a string that names an http(s) URL rather than a file path (case-insensitive). */
+    static boolean isUrl(String audio) {
+        String lower = audio.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("http://") || lower.startsWith("https://");
+    }
+
+    /** An http(s) URI for a string the caller gave as a URL. */
+    static URI toUrl(String audio) {
+        try {
+            return checkUrl(URI.create(audio.trim()));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("not a valid audio URL: " + e.getMessage(), e);
+        }
+    }
+
+    static URI checkUrl(URI url) {
+        String scheme = url.getScheme();
+        if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https"))
+                || url.getHost() == null) {
+            throw new IllegalArgumentException("audio URLs must be http:// or https:// with a host");
+        }
+        return url;
     }
 
     /**
@@ -58,6 +103,7 @@ final class Audio {
         Path path;
         byte[] bytes;
         InputStream stream;
+        URI url;
         String filename;
 
         @SuppressWarnings("unchecked")
@@ -73,6 +119,41 @@ final class Audio {
          */
         public B audio(Path path) {
             this.path = Objects.requireNonNull(path, "path");
+            return self();
+        }
+
+        /**
+         * Audio from a file path, or from a URL when the string starts with {@code http://} or
+         * {@code https://} (see {@link #audio(URI)}).
+         *
+         * @param pathOrUrl a file path or an http(s) URL
+         * @return this builder
+         * @throws IllegalArgumentException if the string is blank or an invalid URL
+         */
+        public B audio(String pathOrUrl) {
+            Objects.requireNonNull(pathOrUrl, "pathOrUrl");
+            if (pathOrUrl.isBlank()) {
+                throw new IllegalArgumentException("audio path or URL must not be empty");
+            }
+            if (isUrl(pathOrUrl)) {
+                this.url = toUrl(pathOrUrl);
+                return self();
+            }
+            return audio(Path.of(pathOrUrl));
+        }
+
+        /**
+         * Audio from an http(s) URL. The client downloads it once, just before the API request,
+         * with its own timeout and no retries, following redirects. Your API key and other Little
+         * Voice headers are never sent to the URL's host. Responses over 50 MB are refused. The
+         * upload filename is the URL's last path segment, else "audio".
+         *
+         * @param url an http or https URL
+         * @return this builder
+         * @throws IllegalArgumentException if the URL is not http(s) or has no host
+         */
+        public B audio(URI url) {
+            this.url = checkUrl(Objects.requireNonNull(url, "url"));
             return self();
         }
 
@@ -132,7 +213,7 @@ final class Audio {
         }
 
         Audio buildAudio() {
-            return Audio.of(path, bytes, stream, filename);
+            return Audio.of(path, bytes, stream, url, filename);
         }
     }
 }

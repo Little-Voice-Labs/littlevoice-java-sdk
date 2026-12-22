@@ -119,6 +119,12 @@ final class FakeServer implements AutoCloseable {
         return requests.size();
     }
 
+    /** Serves this path (and below) with its own handler, outside the scripted replies. */
+    FakeServer route(String path, com.sun.net.httpserver.HttpHandler handler) {
+        server.createContext(path, handler);
+        return this;
+    }
+
     String url() {
         return "http://127.0.0.1:" + server.getAddress().getPort();
     }
