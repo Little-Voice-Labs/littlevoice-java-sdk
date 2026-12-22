@@ -4,22 +4,21 @@ import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 /**
  * The usage report included on every keyed response (successes and errors alike).
- * Costs are estimates; the invoice is the bill.
+ * Every tier is prepaid, Custom included, so {@code minutesRemaining} is always a number.
  *
  * @param tier                        account tier, e.g. "free", "payg", "custom"
  * @param pricePlan                   price plan slug
- * @param rateUsdPerMinute            price per audio minute in USD
+ * @param rateUsdPerMinute            rate actually paid per audio minute in USD for this call; may be blended (e.g. 0.04333)
  * @param thisCallSeconds             seconds billed for this call
  * @param thisCallCostUsd             cost of this call in USD
  * @param requestsPerMinuteLimit      requests a minute allowed for the key
  * @param requestsRemainingThisMinute requests left this minute, or null
  * @param minutesUsed                 minutes used this period
- * @param minutesUsedPeriod           the period {@code minutesUsed} covers
- * @param minutesRemaining            minutes left, or null when {@link #minutesUnlimited()} is true
- * @param minutesUnlimited            true when the server reports {@code "unlimited"} (Custom tier)
- * @param nextExpiry                  date the next prepaid minute pack expires (ISO date), or null
- * @param cycleCostUsd                Custom tier: cost so far this billing cycle, or null
- * @param cycleEnds                   Custom tier: when the billing cycle ends (ISO 8601), or null
+ * @param minutesUsedPeriod           the period {@code minutesUsed} covers: "lifetime" (Free) or
+ *                                    "calendar_month" (Pay as you go and Custom)
+ * @param minutesRemaining            prepaid minutes left
+ * @param nextExpiry                  when the soonest-expiring minutes expire (YYYY-MM-DD), on any tier;
+ *                                    null when no minutes have an expiry date
  */
 @JsonDeserialize(using = UsageDeserializer.class)
 public record Usage(
@@ -32,8 +31,5 @@ public record Usage(
         Integer requestsRemainingThisMinute,
         double minutesUsed,
         String minutesUsedPeriod,
-        Double minutesRemaining,
-        boolean minutesUnlimited,
-        String nextExpiry,
-        Double cycleCostUsd,
-        String cycleEnds) {}
+        double minutesRemaining,
+        String nextExpiry) {}

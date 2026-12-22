@@ -675,25 +675,23 @@ class LittleVoiceTest {
     }
 
     @Test
-    void usageMinutesRemainingNumberAndUnlimited() {
+    void usageMinutesRemainingIsANumberOnEveryTier() {
         server.reply(200, Fixtures.SCORE_GOP).reply(200, Fixtures.READ);
         LittleVoice lv = client().build();
         Usage paid = lv.score(shipRequest()).usage();
         assertEquals(98.5, paid.minutesRemaining());
-        assertFalse(paid.minutesUnlimited());
         assertEquals(59, paid.requestsRemainingThisMinute());
         assertEquals("2027-06-01", paid.nextExpiry());
         assertEquals(0.045, paid.rateUsdPerMinute());
         assertEquals(2, paid.thisCallSeconds());
-        assertNull(paid.cycleEnds());
+        assertEquals("calendar_month", paid.minutesUsedPeriod());
 
         Usage custom = lv.read(ReadRequest.builder().audio(AUDIO).passage("Sam").build()).usage();
-        assertNull(custom.minutesRemaining());
-        assertTrue(custom.minutesUnlimited());
+        assertEquals(412.5, custom.minutesRemaining());
         assertNull(custom.requestsRemainingThisMinute());
-        assertEquals(3.61, custom.cycleCostUsd());
-        assertEquals("2027-01-01T00:00:00Z", custom.cycleEnds());
-        assertEquals("cycle", custom.minutesUsedPeriod());
+        assertEquals(0.04333, custom.rateUsdPerMinute());
+        assertEquals("2027-03-01", custom.nextExpiry());
+        assertEquals("calendar_month", custom.minutesUsedPeriod());
     }
 
     @Test

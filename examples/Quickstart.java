@@ -39,8 +39,7 @@ public final class Quickstart {
                         + " score=" + w.score() + " sounds=" + w.phoneScores());
             }
             if (result.usage() != null) {
-                System.out.println("minutes remaining: "
-                        + (result.usage().minutesUnlimited() ? "unlimited" : result.usage().minutesRemaining()));
+                System.out.println("minutes remaining: " + result.usage().minutesRemaining());
             }
             System.out.println("Scores support a teacher's judgment; they are not a diagnosis or placement decision.");
         } catch (LittleVoiceException e) {

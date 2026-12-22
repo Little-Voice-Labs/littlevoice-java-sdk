@@ -161,12 +161,15 @@ Keyed responses carry a `usage()` block (null on a keyless local server):
 
 ```java
 Usage u = result.usage();
-if (u.minutesUnlimited()) {            // Custom tier: the server sends "unlimited"
-    System.out.println("unlimited; this cycle $" + u.cycleCostUsd());
-} else {
-    System.out.println(u.minutesRemaining() + " minutes left");
+System.out.println(u.minutesRemaining() + " minutes left");   // always a number: every plan is prepaid
+if (u.nextExpiry() != null) {                                  // any tier, when some minutes expire
+    System.out.println("next minutes expire " + u.nextExpiry());
 }
 ```
+
+`minutesUsedPeriod()` is `"lifetime"` on Free and `"calendar_month"` on Pay as you go and Custom.
+`rateUsdPerMinute()` is the rate actually paid for the call and can be a blended value such as
+`0.04333`.
 
 ## Configuration
 

@@ -8,13 +8,13 @@ final class Fixtures {
 
     static final String USAGE = "{\"tier\":\"payg\",\"price_plan\":\"payg-2025\",\"rate_usd_per_minute\":0.045,"
             + "\"this_call_seconds\":2,\"this_call_cost_usd\":0.0015,\"requests_per_minute_limit\":60,"
-            + "\"requests_remaining_this_minute\":59,\"minutes_used\":1.5,\"minutes_used_period\":\"month\","
+            + "\"requests_remaining_this_minute\":59,\"minutes_used\":1.5,\"minutes_used_period\":\"calendar_month\","
             + "\"minutes_remaining\":98.5,\"next_expiry\":\"2027-06-01\"}";
 
-    static final String USAGE_UNLIMITED = "{\"tier\":\"custom\",\"price_plan\":\"custom-acme\",\"rate_usd_per_minute\":0.03,"
+    static final String USAGE_CUSTOM = "{\"tier\":\"custom\",\"price_plan\":\"custom-acme\",\"rate_usd_per_minute\":0.04333,"
             + "\"this_call_seconds\":0,\"this_call_cost_usd\":0,\"requests_per_minute_limit\":600,"
-            + "\"requests_remaining_this_minute\":null,\"minutes_used\":120.25,\"minutes_used_period\":\"cycle\","
-            + "\"minutes_remaining\":\"unlimited\",\"cycle_cost_usd\":3.61,\"cycle_ends\":\"2027-01-01T00:00:00Z\"}";
+            + "\"requests_remaining_this_minute\":null,\"minutes_used\":120.25,\"minutes_used_period\":\"calendar_month\","
+            + "\"minutes_remaining\":412.5,\"next_expiry\":\"2027-03-01\"}";
 
     static final String SCORE_GOP = "{" + META + ",\"mode\":\"gop\",\"gop_threshold\":50.0,\"mean_score\":72,"
             + "\"expected_ipa\":\"ʃ ɪ p\",\"heard_ipa\":\"s ɪ p\",\"heard_ipa_raw\":\"sɪp\",\"phone_error_rate\":0.3333,"
@@ -49,7 +49,7 @@ final class Fixtures {
             + "\"chunks\":[{\"index\":0,\"start\":0,\"end\":4.2,\"forced_cut\":false,\"text\":\"um Sam has the dog\"}],"
             + "\"audio_quality\":{\"snr_db\":null,\"speech_seconds\":3.9,\"noisy\":true},\"misread_threshold\":40,"
             + "\"duration_s\":4.5,\"phonetic_s\":0.3,\"phonetic_on\":\"cpu\",\"word_service_s\":1.1,\"gpu_seconds\":null,"
-            + "\"processing_s\":1.6,\"usage\":" + USAGE_UNLIMITED + "}";
+            + "\"processing_s\":1.6,\"usage\":" + USAGE_CUSTOM + "}";
 
     static final String EXPLAIN = "{\"models\":{\"word\":{\"id\":\"w\",\"revision\":\"1\",\"backend\":\"x\"},"
             + "\"phonetic\":{\"id\":\"p\",\"revision\":\"2\",\"quantized\":\"int8\"}},\"littlevoice_version\":\"0.5.0\","

@@ -6,7 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
 import java.io.IOException;
 
-/** Reads a {@link Usage}, where {@code minutes_remaining} is a number or the string "unlimited". */
+/** Reads a {@link Usage} from the API's snake_case {@code usage} block. */
 final class UsageDeserializer extends StdDeserializer<Usage> {
     UsageDeserializer() {
         super(Usage.class);
@@ -15,18 +15,6 @@ final class UsageDeserializer extends StdDeserializer<Usage> {
     @Override
     public Usage deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
         JsonNode n = p.readValueAsTree();
-        JsonNode left = n.get("minutes_remaining");
-        boolean unlimited = left != null && left.isTextual() && "unlimited".equalsIgnoreCase(left.asText());
-        Double remaining = null;
-        if (left != null && left.isNumber()) {
-            remaining = left.asDouble();
-        } else if (left != null && left.isTextual() && !unlimited) {
-            try {
-                remaining = Double.valueOf(left.asText());
-            } catch (NumberFormatException ignored) {
-                // unknown string value: leave null
-            }
-        }
         return new Usage(
                 text(n, "tier"),
                 text(n, "price_plan"),
@@ -37,11 +25,8 @@ final class UsageDeserializer extends StdDeserializer<Usage> {
                 n.hasNonNull("requests_remaining_this_minute") ? n.get("requests_remaining_this_minute").asInt() : null,
                 n.path("minutes_used").asDouble(),
                 text(n, "minutes_used_period"),
-                remaining,
-                unlimited,
-                text(n, "next_expiry"),
-                n.hasNonNull("cycle_cost_usd") ? n.get("cycle_cost_usd").asDouble() : null,
-                text(n, "cycle_ends"));
+                n.path("minutes_remaining").asDouble(),
+                text(n, "next_expiry"));
     }
 
     private static String text(JsonNode n, String field) {
