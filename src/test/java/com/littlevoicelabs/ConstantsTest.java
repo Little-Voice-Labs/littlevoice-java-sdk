@@ -58,6 +58,8 @@ class ConstantsTest {
                         AlignmentOpTypes.INSERTION));
         assertEquals(List.of("ok", "loading", "error"),
                 List.of(HealthStatuses.OK, HealthStatuses.LOADING, HealthStatuses.ERROR));
+        assertEquals(List.of("warming", "warm", "skipped"),
+                List.of(WarmupStatuses.WARMING, WarmupStatuses.WARM, WarmupStatuses.SKIPPED));
         assertEquals(List.of("up", "down", "configured"),
                 List.of(WordServiceStatuses.UP, WordServiceStatuses.DOWN, WordServiceStatuses.CONFIGURED));
         assertEquals(

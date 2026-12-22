@@ -62,6 +62,14 @@ class LiveSmokeTest {
     }
 
     @Test
+    void warmup() {
+        String status = client().warmup().status();
+        assertTrue(java.util.List.of(WarmupStatuses.WARMING, WarmupStatuses.WARM, WarmupStatuses.SKIPPED)
+                .contains(status), status);
+        System.out.println("warmup status: " + status);
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
     void read() {
         Samples.ReadingSample sample = Samples.reading();

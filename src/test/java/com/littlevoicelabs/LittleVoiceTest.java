@@ -710,6 +710,40 @@ class LittleVoiceTest {
     }
 
     @Test
+    void warmupPostsWithSourceSdk() {
+        server.reply(202, "{\"status\":\"warming\"}");
+        WarmupResult r = client().build().warmup();
+        assertEquals(WarmupStatuses.WARMING, r.status());
+        assertEquals("warming", r.raw().path("status").asText());
+        FakeServer.Recorded req = server.last();
+        assertEquals("POST", req.method());
+        assertEquals("/v1/warmup", req.path());
+        assertEquals("source=sdk", req.rawQuery());
+        assertEquals(0, req.body().length);
+    }
+
+    @Test
+    void warmupRateLimitedThrowsRateLimitException() {
+        for (int i = 0; i < 3; i++) {
+            server.reply(429, Fixtures.error("rate_limited", "Too many warm-ups from this address.", null),
+                    Map.of("Retry-After", "30"));
+        }
+        RateLimitException e = assertThrows(RateLimitException.class, () -> client().build().warmup());
+        assertEquals(429, e.getStatus());
+        assertEquals("rate_limited", e.getCode());
+        assertEquals(30.0, e.getRetryAfter());
+        assertEquals(3, server.count()); // the SDK's usual retry policy for rate_limited
+    }
+
+    @Test
+    void warmupTurnedOffIs404() {
+        server.reply(404, "{\"detail\":\"Not Found\"}");
+        ApiException e = assertThrows(ApiException.class, () -> client().build().warmup());
+        assertEquals(404, e.getStatus());
+        assertEquals(1, server.count());
+    }
+
+    @Test
     void numberFormatting() {
         assertEquals("50", Multipart.format(50.0));
         assertEquals("0.5", Multipart.format(0.5));

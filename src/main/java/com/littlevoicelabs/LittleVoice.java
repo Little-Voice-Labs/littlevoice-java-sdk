@@ -117,6 +117,20 @@ public final class LittleVoice {
     }
 
     /**
+     * {@code POST /v1/warmup?source=sdk}. Starts the word model (used by read, transcribe and
+     * explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs
+     * no API key and uses no minutes. Call it when a user is about to record.
+     *
+     * <p>Throws {@link RateLimitException} (429) when one address asks too often, and
+     * {@link ApiException} (404) when warm-ups are turned off on that server.
+     *
+     * @return the warm-up status: see {@link WarmupStatuses}
+     */
+    public WarmupResult warmup() {
+        return send("POST", "/v1/warmup?source=sdk", null, null, WarmupResult.class, false);
+    }
+
+    /**
      * {@code POST /v1/phonemes}: the IPA the model heard, with symbol timings.
      *
      * @param request the request

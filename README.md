@@ -59,7 +59,7 @@ Try it from this repo: `./gradlew quickstart` scores the bundled sample;
 - [Install with Maven](#install-with-maven)
 - [Audio inputs](#audio-inputs)
 - [Bundled samples](#bundled-samples)
-- [score](#score) · [read](#read) · [explain](#explain) · [phonemes, transcribe, g2p, health](#phonemes-transcribe-g2p-health)
+- [score](#score) · [read](#read) · [explain](#explain) · [phonemes, transcribe, g2p, health, warmup](#phonemes-transcribe-g2p-health-warmup)
 - [Results](#results) · [Usage](#usage)
 - [Configuration](#configuration) · [Local server](#local-server)
 - [Errors and retries](#errors-and-retries)
@@ -161,12 +161,15 @@ leaves them out). Times are seconds from the start of the audio; `Pause.afterWor
 has `count`, `words`, `inferred` and `approximate`; `selfCorrections()` are `repeat` or `restart`.
 Errors are the same as for `read`, including the Free tier `daily_passage_limit`.
 
-### phonemes, transcribe, g2p, health
+### phonemes, transcribe, g2p, health, warmup
 
 `phonemes(audio)`: the IPA heard, with symbol timings. `transcribe(audio)`: a word transcript (up
 to 60 s) with chunk boundaries. `g2p(text)`: the expected IPA for text, in the form the scorer
 compares. `health()`: returned for HTTP 200 and 503; `status()` is `"loading"` while the model
-loads, or `"error"`.
+loads, or `"error"`. `warmup()`: `POST /v1/warmup?source=sdk` starts the word model (used by
+read, transcribe and explain) so the first of those calls doesn't wait for a cold start; it returns
+at once with `status()` `"warming"`, `"warm"` or `"skipped"`, needs no API key and uses no minutes.
+Call it when a user is about to record.
 
 ### Results
 
@@ -276,6 +279,7 @@ anything else as unknown:
 | `PhoneErrorTypes` | `PhoneError.type()`: `SUBSTITUTION`, `DELETION`, `INSERTION` |
 | `AlignmentOpTypes` | `AlignmentOp.type()`: `MATCH` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status()` and `Health.wordService()` |
+| `WarmupStatuses` | `WarmupResult.status()`: `WARMING`, `WARM`, `SKIPPED` |
 | `ErrorCodes` | `ApiException.getCode()`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
 
 ```java
