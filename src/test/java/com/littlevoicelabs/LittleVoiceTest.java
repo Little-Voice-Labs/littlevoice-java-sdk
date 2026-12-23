@@ -732,7 +732,15 @@ class LittleVoiceTest {
         assertEquals(429, e.getStatus());
         assertEquals("rate_limited", e.getCode());
         assertEquals(30.0, e.getRetryAfter());
-        assertEquals(3, server.count()); // the SDK's usual retry policy for rate_limited
+        assertEquals(1, server.count()); // not retried: a warm-up 429 can ask to wait an hour
+    }
+
+    @Test
+    void warmupStillRetries503() {
+        server.reply(503, Fixtures.error("unavailable", "Busy.", null))
+                .reply(202, "{\"status\":\"warm\"}");
+        assertEquals(WarmupStatuses.WARM, client().build().warmup().status());
+        assertEquals(2, server.count());
     }
 
     @Test

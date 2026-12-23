@@ -121,13 +121,14 @@ public final class LittleVoice {
      * explain) so the first of those calls doesn't wait for a cold start. Returns at once; needs
      * no API key and uses no minutes. Call it when a user is about to record.
      *
-     * <p>Throws {@link RateLimitException} (429) when one address asks too often, and
+     * <p>Throws {@link RateLimitException} (429) at once, without retrying, when one address asks too often, and
      * {@link ApiException} (404) when warm-ups are turned off on that server.
      *
      * @return the warm-up status: see {@link WarmupStatuses}
      */
     public WarmupResult warmup() {
-        return send("POST", "/v1/warmup?source=sdk", null, null, WarmupResult.class, false);
+        // A 429 here asks to wait up to an hour, so it is thrown at once rather than retried.
+        return send("POST", "/v1/warmup?source=sdk", null, null, WarmupResult.class, false, false);
     }
 
     /**
@@ -512,6 +513,11 @@ public final class LittleVoice {
     }
 
     private <T> T send(String method, String path, byte[] body, String contentType, Class<T> type, boolean health) {
+        return send(method, path, body, contentType, type, health, true);
+    }
+
+    private <T> T send(String method, String path, byte[] body, String contentType, Class<T> type, boolean health,
+            boolean retry429) {
         URI uri = URI.create(baseUrl + path);
         for (int attempt = 0; ; attempt++) {
             HttpRequest.Builder rb = HttpRequest.newBuilder(uri)
@@ -547,7 +553,7 @@ public final class LittleVoice {
                 retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
                 ApiException apiError = apiError(status, text, retryAfter);
                 error = apiError;
-                retryable = shouldRetry(apiError);
+                retryable = shouldRetry(apiError) && (retry429 || status != 429);
             } catch (HttpTimeoutException e) {
                 error = new ApiTimeoutException("Request timed out after " + timeout.toMillis() + " ms: "
                         + method + " " + target(path), e);

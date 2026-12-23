@@ -169,7 +169,8 @@ compares. `health()`: returned for HTTP 200 and 503; `status()` is `"loading"` w
 loads, or `"error"`. `warmup()`: `POST /v1/warmup?source=sdk` starts the word model (used by
 read, transcribe and explain) so the first of those calls doesn't wait for a cold start; it returns
 at once with `status()` `"warming"`, `"warm"` or `"skipped"`, needs no API key and uses no minutes.
-Call it when a user is about to record.
+Call it when a user is about to record. Too many from one address throw `RateLimitException` at
+once (not retried).
 
 ### Results
 
