@@ -52,6 +52,21 @@ public final class ErrorCodes {
     /** 503: the phonetic model hasn't finished loading. Retried automatically. */
     public static final String MODEL_NOT_LOADED = "model_not_loaded";
 
+    /** 422: a checkout needs exactly one of a pack code and an offer id. */
+    public static final String INVALID_REQUEST = "invalid_request";
+
+    /** 404: no pack with that code is on sale (see {@link LittleVoice#pricing()}). */
+    public static final String UNKNOWN_PACK = "unknown_pack";
+
+    /** 404: no open custom offer with that id on this account (see {@link LittleVoice#offers()}). */
+    public static final String UNKNOWN_OFFER = "unknown_offer";
+
+    /** 503: buying minutes isn't available right now. Checkout is never retried. */
+    public static final String BILLING_UNAVAILABLE = "billing_unavailable";
+
+    /** 503: prices can't be loaded right now. Retried automatically. */
+    public static final String PRICING_UNAVAILABLE = "pricing_unavailable";
+
     /** 404: no such endpoint. */
     public static final String NOT_FOUND = "not_found";
 

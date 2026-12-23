@@ -31,7 +31,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * <p>Instances are thread-safe and meant to be reused. Every method throws an unchecked
  * {@link LittleVoiceException} subclass on failure; connection errors, timeouts, 408/502/503/504
- * and 429 {@code rate_limited}/{@code too_many_concurrent} are retried up to {@code maxRetries} times.
+ * and 429 {@code rate_limited}/{@code too_many_concurrent} are retried up to {@code maxRetries} times
+ * ({@link #warmup()} throws a 429 at once; {@link #checkout(CheckoutRequest)} is never retried).
  *
  * <p>Scores support a teacher's judgment; they are not a diagnosis or placement decision.
  */
@@ -128,7 +129,7 @@ public final class LittleVoice {
      */
     public WarmupResult warmup() {
         // A 429 here asks to wait up to an hour, so it is thrown at once rather than retried.
-        return send("POST", "/v1/warmup?source=sdk", null, null, WarmupResult.class, false, false);
+        return send("POST", "/v1/warmup?source=sdk", null, null, WarmupResult.class, false, Retry.NO_429);
     }
 
     /**
@@ -422,6 +423,68 @@ public final class LittleVoice {
         return send("GET", "/v1/g2p" + query, null, null, G2PResult.class, false);
     }
 
+    // ---- buying minutes ---------------------------------------------------------------------
+
+    /**
+     * {@code GET /v1/pricing}. Public prices: the packs on sale, their rates and the free minutes.
+     * Needs no API key.
+     *
+     * @return the prices
+     */
+    public PricingResult pricing() {
+        return send("GET", "/v1/pricing", null, null, PricingResult.class, false);
+    }
+
+    /**
+     * {@code GET /v1/offers}. Your account's private custom offers that can be bought now.
+     *
+     * @return the open offers
+     */
+    public OffersResult offers() {
+        return send("GET", "/v1/offers", null, null, OffersResult.class, false);
+    }
+
+    /**
+     * {@code GET /v1/purchases}. Your recent purchases, newest first, and their state.
+     *
+     * @return the purchases (up to 20)
+     */
+    public PurchasesResult purchases() {
+        return send("GET", "/v1/purchases", null, null, PurchasesResult.class, false);
+    }
+
+    /**
+     * {@code POST /v1/checkout}. Starts a checkout for one pack (a code from {@link #pricing()}) or
+     * one of your custom offers (an id from {@link #offers()}). Open
+     * {@link CheckoutResult#checkoutUrl()} in a browser to pay; the minutes are added once payment
+     * clears (see {@link #purchases()}). Never retried, so a failure can't open a second checkout.
+     *
+     * <pre>{@code
+     * CheckoutResult c = lv.checkout(CheckoutRequest.pack("starter"));
+     * // open c.checkoutUrl() in a browser
+     * }</pre>
+     *
+     * <p>Throws {@link ApiException} with code {@code unknown_pack} or {@code unknown_offer} (404),
+     * or {@code billing_unavailable} (503) when buying minutes isn't available: see {@link ErrorCodes}.
+     *
+     * @param request the pack or offer to buy
+     * @return the checkout, with the URL to pay at
+     */
+    public CheckoutResult checkout(CheckoutRequest request) {
+        Objects.requireNonNull(request, "request");
+        java.util.Map<String, String> fields = request.pack != null
+                ? java.util.Map.of("pack", request.pack)
+                : java.util.Map.of("offer", request.offer);
+        byte[] body;
+        try {
+            body = Json.MAPPER.writeValueAsBytes(fields);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("could not encode the checkout request", e);
+        }
+        // Never retried, for any error: a retry could open a second checkout session.
+        return send("POST", "/v1/checkout", body, "application/json", CheckoutResult.class, false, Retry.NONE);
+    }
+
     // ---- audio from a URL -------------------------------------------------------------------
 
     /** The largest audio download accepted, in bytes (50 MB). */
@@ -512,12 +575,22 @@ public final class LittleVoice {
         return send("POST", path, body, form.contentType(), type, false);
     }
 
+    /** Which failures a call retries. */
+    enum Retry {
+        /** The normal policy: connection errors, timeouts, 408/502/503/504 and 429 rate_limited/too_many_concurrent. */
+        ALL,
+        /** As {@link #ALL}, but a 429 is thrown at once. */
+        NO_429,
+        /** Nothing: every failure is thrown at once. */
+        NONE
+    }
+
     private <T> T send(String method, String path, byte[] body, String contentType, Class<T> type, boolean health) {
-        return send(method, path, body, contentType, type, health, true);
+        return send(method, path, body, contentType, type, health, Retry.ALL);
     }
 
     private <T> T send(String method, String path, byte[] body, String contentType, Class<T> type, boolean health,
-            boolean retry429) {
+            Retry retry) {
         URI uri = URI.create(baseUrl + path);
         for (int attempt = 0; ; attempt++) {
             HttpRequest.Builder rb = HttpRequest.newBuilder(uri)
@@ -553,7 +626,7 @@ public final class LittleVoice {
                 retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
                 ApiException apiError = apiError(status, text, retryAfter);
                 error = apiError;
-                retryable = shouldRetry(apiError) && (retry429 || status != 429);
+                retryable = shouldRetry(apiError) && (retry == Retry.ALL || retry == Retry.NO_429 && status != 429);
             } catch (HttpTimeoutException e) {
                 error = new ApiTimeoutException("Request timed out after " + timeout.toMillis() + " ms: "
                         + method + " " + target(path), e);
@@ -567,7 +640,7 @@ public final class LittleVoice {
                 throw new ApiConnectionException("Interrupted: " + method + " " + target(path), e);
             }
 
-            if (!retryable || attempt >= maxRetries) {
+            if (!retryable || retry == Retry.NONE || attempt >= maxRetries) {
                 throw error;
             }
             try {

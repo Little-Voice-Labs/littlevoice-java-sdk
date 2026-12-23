@@ -44,6 +44,10 @@ lv.explain(ExplainRequest.builder().audio("explanation.webm")
 lv.phonemes("ship.wav");     // heardIpa(), symbols() with timings
 lv.transcribe("read.webm");  // text(), chunks()
 lv.g2p("ship red");          // expectedIpa() for text, no audio
+
+// Buy minutes
+lv.pricing();                                      // packs(), freeMinutes(); no key needed
+lv.checkout(CheckoutRequest.pack("starter"));      // checkoutUrl(): open it in a browser to pay
 ```
 
 > **Scores support a teacher's judgment; they are not a diagnosis or placement decision.**
@@ -60,6 +64,7 @@ Try it from this repo: `./gradlew quickstart` scores the bundled sample;
 - [Audio inputs](#audio-inputs)
 - [Bundled samples](#bundled-samples)
 - [score](#score) · [read](#read) · [explain](#explain) · [phonemes, transcribe, g2p, health, warmup](#phonemes-transcribe-g2p-health-warmup)
+- [Buying minutes: pricing, offers, purchases, checkout](#buying-minutes-pricing-offers-purchases-checkout)
 - [Results](#results) · [Usage](#usage)
 - [Configuration](#configuration) · [Local server](#local-server)
 - [Errors and retries](#errors-and-retries)
@@ -172,6 +177,35 @@ at once with `status()` `"warming"`, `"warm"` or `"skipped"`, needs no API key a
 Call it when a user is about to record. Too many from one address throw `RateLimitException` at
 once (not retried).
 
+### Buying minutes: pricing, offers, purchases, checkout
+
+```java
+PricingResult p = lv.pricing();          // public prices; needs no API key
+for (PricePack pack : p.packs()) {       // code, name, minutes, priceCents, priceUsd, rateUsdPerMinute
+    System.out.println(pack.name() + ": " + pack.minutes() + " min for $" + pack.priceUsd());
+}
+lv.offers().offers();                    // your private custom offers: id, name, minutes, priceUsd, lastBuyOn
+lv.purchases().purchases();              // newest first (up to 20): name, status, createdAt, paidAt
+
+CheckoutResult c = lv.checkout(CheckoutRequest.pack("starter"));   // or CheckoutRequest.offer(offerId)
+// open c.checkoutUrl() in a browser to pay
+```
+
+- `pricing()`: the packs on sale, their rates, the free minutes (`freeMinutes()`), how audio is
+  billed (`billing()`) and when minutes expire (`expiry()`). It is the only call that needs no key.
+- `offers()`: your account's private custom offers that can be bought now.
+- `purchases()`: your recent purchases, newest first, and their state: `status()` is one of
+  `PurchaseStatuses` (`OPEN`, `PAYMENT_PENDING`, `PAID`, `FAILED`, `EXPIRED`). A bank transfer
+  shows as `payment_pending` until it clears.
+- `checkout(request)`: starts a checkout for one pack (a code from `pricing()`) or one of your
+  custom offers (an id from `offers()`). Open `checkoutUrl()` in a browser to pay; the minutes are
+  added once payment clears (see `purchases()`). **Never retried**, for any error, so a failure
+  can't open a second checkout. Errors: `unknown_pack` / `unknown_offer` (404) and
+  `billing_unavailable` (503, buying minutes isn't available right now).
+
+Money and rates (`priceUsd()`, `rateUsdPerMinute()`, `rateCentsPerMinute()`) are decimal strings
+exactly as the server sends them: use `new BigDecimal(pack.priceUsd())`, never a `double`.
+
 ### Results
 
 Every result record has camelCase accessors, boxed types (`Integer`, `Double`, `Boolean`) for
@@ -244,7 +278,8 @@ LittleVoiceException                also: an audio URL that can't be downloaded 
 The SDK retries (up to `maxRetries`) connection errors, timeouts, HTTP 408, 502, 503, 504 and the
 two retryable 429 codes. It never retries 402, `daily_passage_limit`, other 4xx, or 500. Without a
 `Retry-After` header the delay is `min(0.5 * 2^attempt, 8)` seconds with ±25% jitter. Failed calls
-are never billed, so retries are safe. A body without an `error` object (say, a proxy's HTML 502)
+are never billed, so retries are safe. `checkout()` is the exception: it is never retried, so a
+failure can't open a second checkout; `warmup()` throws a 429 at once. A body without an `error` object (say, a proxy's HTML 502)
 gives code `http_error` and message `HTTP <status>: <first 200 chars>`.
 
 ```java
@@ -281,7 +316,8 @@ anything else as unknown:
 | `AlignmentOpTypes` | `AlignmentOp.type()`: `MATCH` plus the three above |
 | `HealthStatuses`, `WordServiceStatuses` | `Health.status()` and `Health.wordService()` |
 | `WarmupStatuses` | `WarmupResult.status()`: `WARMING`, `WARM`, `SKIPPED` |
-| `ErrorCodes` | `ApiException.getCode()`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE` |
+| `PurchaseStatuses` | `Purchase.status()`: `OPEN`, `PAYMENT_PENDING`, `PAID`, `FAILED`, `EXPIRED` |
+| `ErrorCodes` | `ApiException.getCode()`, e.g. `NO_SPEECH`, `AUDIO_TOO_LONG`, `WORD_SERVICE_UNAVAILABLE`, `BILLING_UNAVAILABLE`, `UNKNOWN_PACK` |
 
 ```java
 for (ReadWord w : reading.words()) {
@@ -308,7 +344,9 @@ docker run --rm -u $(id -u):$(id -g) -e GRADLE_USER_HOME=/work/.gradle-home \
 
 Unit tests run against an in-process fake server. Live smoke tests use the bundled samples and run
 only when `LITTLEVOICE_LIVE_BASE_URL` is set; the read, transcribe and explain live tests also need
-`LITTLEVOICE_LIVE_READ=1`.
+`LITTLEVOICE_LIVE_READ=1`. The offers and purchases live tests need `LITTLEVOICE_API_KEY`; the
+checkout live test runs only with `LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE=1`, against a server that
+can't sell minutes yet, and expects one request answered 503 `billing_unavailable`.
 
 ## License
 

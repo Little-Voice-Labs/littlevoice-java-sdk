@@ -751,6 +751,253 @@ class LittleVoiceTest {
         assertEquals(1, server.count());
     }
 
+    // ---- buying minutes ------------------------------------------------------------------------
+
+    @Test
+    void pricingGetsAndParsesEveryField() {
+        server.reply(200, Fixtures.PRICING);
+        PricingResult p = client().build().pricing();
+        FakeServer.Recorded req = server.last();
+        assertEquals("GET", req.method());
+        assertEquals("/v1/pricing", req.path());
+        assertNull(req.rawQuery());
+        assertEquals("Bearer lv_test_123", req.header("Authorization"));
+        assertEquals("application/json", req.header("Accept"));
+        assertEquals("littlevoice-java/0.1.0", req.header("User-Agent"));
+        assertEquals(0, req.body().length);
+
+        assertEquals("usd", p.currency());
+        assertEquals(2, p.priceBookVersion());
+        assertEquals(30, p.freeMinutes());
+        assertFalse(p.freeMinutesNeedCard());
+        assertEquals(new PricingBilling("second", 1, 1), p.billing());
+        assertEquals(new PricingExpiry(12, true), p.expiry());
+        assertEquals(2, p.packs().size());
+        assertEquals(new PricePack("starter", "Starter", 200, 1000, "10.00", "5", "0.05"), p.packs().get(0));
+        assertEquals(new PricePack("school", "School", 5000, 20000, "200.00", "4", "0.04"), p.packs().get(1));
+        assertEquals(new java.math.BigDecimal("10.00"), new java.math.BigDecimal(p.packs().get(0).priceUsd()));
+        assertEquals("usd", p.raw().path("currency").asText());
+    }
+
+    @Test
+    void pricingNeedsNoKey() {
+        server.reply(200, Fixtures.PRICING);
+        LittleVoice.builder().apiKey(null).baseUrl(server.url()).build().pricing();
+        assertNull(server.last().header("Authorization"));
+        assertEquals("littlevoice-java/0.1.0", server.last().header("User-Agent"));
+    }
+
+    @Test
+    void pricingWithNoPacksIsAnEmptyList() {
+        server.reply(200, "{\"currency\":\"usd\",\"price_book_version\":1,\"free_minutes\":30}");
+        PricingResult p = client().build().pricing();
+        assertTrue(p.packs().isEmpty());
+        assertNull(p.billing());
+        assertNull(p.expiry());
+    }
+
+    @Test
+    void pricingUnavailableIsRetriedThenThrown() {
+        for (int i = 0; i < 3; i++) {
+            server.reply(503, Fixtures.error("pricing_unavailable", "Prices can't be loaded right now.", null));
+        }
+        ApiException e = assertThrows(ApiException.class, () -> client().build().pricing());
+        assertEquals(ErrorCodes.PRICING_UNAVAILABLE, e.getCode());
+        assertEquals(503, e.getStatus());
+        assertEquals(3, server.count());
+    }
+
+    @Test
+    void offersGetsAndParsesEveryField() {
+        server.reply(200, Fixtures.OFFERS);
+        OffersResult r = client().build().offers();
+        FakeServer.Recorded req = server.last();
+        assertEquals("GET", req.method());
+        assertEquals("/v1/offers", req.path());
+        assertEquals("Bearer lv_test_123", req.header("Authorization"));
+        assertEquals("application/json", req.header("Accept"));
+        assertEquals(0, req.body().length);
+
+        assertEquals(2, r.offers().size());
+        assertEquals(new Offer("6f1c2a9e-1b2c-4d3e-8f90-123456789abc", "District 50k", 50000, "0.035", "1750.00",
+                "2027-01-31"), r.offers().get(0));
+        Offer pilot = r.offers().get(1);
+        assertEquals("Pilot", pilot.name());
+        assertNull(pilot.lastBuyOn());
+        assertEquals(98.5, r.usage().minutesRemaining());
+        assertEquals(2, r.raw().path("offers").size());
+    }
+
+    @Test
+    void noOffersIsAnEmptyList() {
+        server.reply(200, "{\"offers\":[]}");
+        OffersResult r = client().build().offers();
+        assertTrue(r.offers().isEmpty());
+        assertNull(r.usage());
+    }
+
+    @Test
+    void offersWithoutAKeyIsAnAuthenticationError() {
+        server.reply(401, Fixtures.error("invalid_api_key", "Custom offers need an API key.", null));
+        AuthenticationException e = assertThrows(AuthenticationException.class,
+                () -> LittleVoice.builder().apiKey(null).baseUrl(server.url()).build().offers());
+        assertEquals(ErrorCodes.INVALID_API_KEY, e.getCode());
+        assertEquals(1, server.count());
+    }
+
+    @Test
+    void purchasesGetsAndParsesEveryField() {
+        server.reply(200, Fixtures.PURCHASES);
+        PurchasesResult r = client().build().purchases();
+        FakeServer.Recorded req = server.last();
+        assertEquals("GET", req.method());
+        assertEquals("/v1/purchases", req.path());
+        assertEquals("Bearer lv_test_123", req.header("Authorization"));
+        assertEquals(0, req.body().length);
+
+        assertEquals(2, r.purchases().size());
+        assertEquals(new Purchase("9d8c7b6a-0000-4000-8000-00000000000a", null, "6f1c2a9e-1b2c-4d3e-8f90-123456789abc",
+                "District 50k", 50000, "1750.00", "payment_pending", "2026-12-20T10:15:00+00:00", null),
+                r.purchases().get(0));
+        assertEquals(new Purchase("9d8c7b6a-0000-4000-8000-00000000000b", "starter", null, "Starter", 200, "10.00",
+                "paid", "2026-12-01T09:00:00+00:00", "2026-12-01T09:02:30+00:00"), r.purchases().get(1));
+        assertEquals("payg", r.usage().tier());
+        assertEquals(2, r.raw().path("purchases").size());
+    }
+
+    @Test
+    void noPurchasesIsAnEmptyList() {
+        server.reply(200, "{}");
+        assertTrue(client().build().purchases().purchases().isEmpty());
+    }
+
+    @Test
+    void purchasesStillRetries503() {
+        server.reply(503, Fixtures.error("service_unavailable", "Busy.", null))
+                .reply(200, Fixtures.PURCHASES);
+        assertEquals(2, client().build().purchases().purchases().size());
+        assertEquals(2, server.count());
+        assertEquals(1, sleeps.size());
+    }
+
+    @Test
+    void checkoutPostsAPackAsJson() {
+        server.reply(201, Fixtures.CHECKOUT);
+        CheckoutResult c = client().build().checkout(CheckoutRequest.pack("starter"));
+        FakeServer.Recorded req = server.last();
+        assertEquals("POST", req.method());
+        assertEquals("/v1/checkout", req.path());
+        assertNull(req.rawQuery());
+        assertEquals("Bearer lv_test_123", req.header("Authorization"));
+        assertEquals("application/json", req.header("Accept"));
+        assertEquals("application/json", req.header("Content-Type"));
+        assertEquals("littlevoice-java/0.1.0", req.header("User-Agent"));
+        assertEquals("{\"pack\":\"starter\"}", req.bodyText());
+
+        assertEquals("9d8c7b6a-0000-4000-8000-00000000000c", c.checkoutId());
+        assertEquals("https://checkout.stripe.com/c/pay/cs_test_abc", c.checkoutUrl());
+        assertEquals(new CheckoutPurchase("starter", null, "Starter", 200, "10.00", 2), c.purchase());
+        assertEquals(98.5, c.usage().minutesRemaining());
+        assertEquals("starter", c.raw().path("purchase").path("pack_code").asText());
+    }
+
+    @Test
+    void checkoutPostsAnOfferAsJson() {
+        server.reply(201, "{\"checkout_id\":\"c1\",\"checkout_url\":\"https://checkout.stripe.com/c/pay/cs_test_x\","
+                + "\"purchase\":{\"pack_code\":null,\"offer_id\":\"6f1c2a9e-1b2c-4d3e-8f90-123456789abc\","
+                + "\"name\":\"District 50k\",\"minutes\":50000,\"price_usd\":\"1750.00\",\"price_book_version\":2}}");
+        CheckoutResult c = client().build().checkout(CheckoutRequest.offer("6f1c2a9e-1b2c-4d3e-8f90-123456789abc"));
+        assertEquals("{\"offer\":\"6f1c2a9e-1b2c-4d3e-8f90-123456789abc\"}", server.last().bodyText());
+        assertEquals("application/json", server.last().header("Content-Type"));
+        assertNull(c.purchase().packCode());
+        assertEquals("6f1c2a9e-1b2c-4d3e-8f90-123456789abc", c.purchase().offerId());
+        assertEquals(50000, c.purchase().minutes());
+        assertEquals("1750.00", c.purchase().priceUsd());
+        assertNull(c.usage()); // usage is optional on a checkout
+    }
+
+    @Test
+    void checkoutJsonEscapesTheValue() {
+        server.reply(201, Fixtures.CHECKOUT);
+        client().build().checkout(CheckoutRequest.pack("a\"b"));
+        assertEquals("{\"pack\":\"a\\\"b\"}", server.last().bodyText());
+    }
+
+    @Test
+    void checkoutValidation() {
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.pack(null));
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.pack(""));
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.pack("  "));
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.offer(null));
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.offer(""));
+        assertThrows(IllegalArgumentException.class, () -> CheckoutRequest.offer("\t"));
+        assertThrows(NullPointerException.class, () -> client().build().checkout(null));
+        assertEquals(0, server.count());
+    }
+
+    @Test
+    void checkoutIsNotRetriedOn503() {
+        for (int i = 0; i < 3; i++) {
+            server.reply(503, Fixtures.error("billing_unavailable", "Buying minutes isn't open yet.", null));
+        }
+        ApiException e = assertThrows(ApiException.class,
+                () -> client().build().checkout(CheckoutRequest.pack("starter")));
+        assertEquals(503, e.getStatus());
+        assertEquals(ErrorCodes.BILLING_UNAVAILABLE, e.getCode());
+        assertEquals("Buying minutes isn't open yet.", e.getMessage());
+        assertEquals(1, server.count());
+        assertTrue(sleeps.isEmpty());
+    }
+
+    @Test
+    void checkoutIsNotRetriedOnARetryable429() {
+        server.reply(429, Fixtures.error("rate_limited", "Slow down.", null), Map.of("Retry-After", "1"))
+                .reply(201, Fixtures.CHECKOUT);
+        assertThrows(RateLimitException.class, () -> client().build().checkout(CheckoutRequest.pack("starter")));
+        assertEquals(1, server.count());
+        assertTrue(sleeps.isEmpty());
+    }
+
+    @Test
+    void checkoutIsNotRetriedOnATimeout() {
+        server.replyAfter(2000, 201, Fixtures.CHECKOUT).reply(201, Fixtures.CHECKOUT);
+        LittleVoice lv = client().timeout(Duration.ofMillis(200)).build();
+        assertThrows(ApiTimeoutException.class, () -> lv.checkout(CheckoutRequest.pack("starter")));
+        assertEquals(1, server.count());
+        assertTrue(sleeps.isEmpty());
+    }
+
+    @Test
+    void checkoutIsNotRetriedOnAConnectionError() throws IOException {
+        int port;
+        try (ServerSocket s = new ServerSocket(0)) {
+            port = s.getLocalPort();
+        }
+        LittleVoice lv = LittleVoice.builder().apiKey("k").baseUrl("http://127.0.0.1:" + port).sleeper(sleeps::add).build();
+        ApiConnectionException e = assertThrows(ApiConnectionException.class,
+                () -> lv.checkout(CheckoutRequest.pack("starter")));
+        assertEquals("Connection error: POST http://127.0.0.1:" + port + "/v1/checkout: connection refused", e.getMessage());
+        assertTrue(sleeps.isEmpty()); // one attempt, no retry
+    }
+
+    @Test
+    void checkoutErrorsMapToApiException() {
+        server.reply(404, Fixtures.error("unknown_pack", "There is no pack called 'gold' on sale.", null))
+                .reply(404, Fixtures.error("unknown_offer", "There is no open offer with that id on this account.", null))
+                .reply(422, Fixtures.error("invalid_request", "Send either a pack code or an offer id.", null));
+        LittleVoice lv = client().build();
+        ApiException pack = assertThrows(ApiException.class, () -> lv.checkout(CheckoutRequest.pack("gold")));
+        assertEquals(ErrorCodes.UNKNOWN_PACK, pack.getCode());
+        assertEquals(404, pack.getStatus());
+        ApiException offer = assertThrows(ApiException.class, () -> lv.checkout(CheckoutRequest.offer("nope")));
+        assertEquals(ErrorCodes.UNKNOWN_OFFER, offer.getCode());
+        ApiException invalid = assertThrows(ApiException.class, () -> lv.checkout(CheckoutRequest.pack("x")));
+        assertEquals(ErrorCodes.INVALID_REQUEST, invalid.getCode());
+        assertEquals(422, invalid.getStatus());
+        assertEquals(ApiException.class, invalid.getClass());
+        assertEquals(3, server.count());
+    }
+
     @Test
     void numberFormatting() {
         assertEquals("50", Multipart.format(50.0));

@@ -60,17 +60,23 @@ class ConstantsTest {
                 List.of(HealthStatuses.OK, HealthStatuses.LOADING, HealthStatuses.ERROR));
         assertEquals(List.of("warming", "warm", "skipped"),
                 List.of(WarmupStatuses.WARMING, WarmupStatuses.WARM, WarmupStatuses.SKIPPED));
+        assertEquals(List.of("open", "payment_pending", "paid", "failed", "expired"),
+                List.of(PurchaseStatuses.OPEN, PurchaseStatuses.PAYMENT_PENDING, PurchaseStatuses.PAID,
+                        PurchaseStatuses.FAILED, PurchaseStatuses.EXPIRED));
         assertEquals(List.of("up", "down", "configured"),
                 List.of(WordServiceStatuses.UP, WordServiceStatuses.DOWN, WordServiceStatuses.CONFIGURED));
         assertEquals(
                 List.of("invalid_api_key", "insufficient_minutes", "account_suspended", "rate_limited",
                         "too_many_concurrent", "daily_passage_limit", "audio_too_long", "audio_too_short",
-                        "unsupported_format", "no_speech", "bad_ipa", "bad_request", "word_service_unavailable",
+                        "unsupported_format", "no_speech", "bad_ipa", "bad_request", "invalid_request", "unknown_pack",
+                        "unknown_offer", "billing_unavailable", "pricing_unavailable", "word_service_unavailable",
                         "service_unavailable", "model_not_loaded", "not_found", "http_error"),
                 List.of(ErrorCodes.INVALID_API_KEY, ErrorCodes.INSUFFICIENT_MINUTES, ErrorCodes.ACCOUNT_SUSPENDED,
                         ErrorCodes.RATE_LIMITED, ErrorCodes.TOO_MANY_CONCURRENT, ErrorCodes.DAILY_PASSAGE_LIMIT,
                         ErrorCodes.AUDIO_TOO_LONG, ErrorCodes.AUDIO_TOO_SHORT, ErrorCodes.UNSUPPORTED_FORMAT,
-                        ErrorCodes.NO_SPEECH, ErrorCodes.BAD_IPA, ErrorCodes.BAD_REQUEST,
+                        ErrorCodes.NO_SPEECH, ErrorCodes.BAD_IPA, ErrorCodes.BAD_REQUEST, ErrorCodes.INVALID_REQUEST,
+                        ErrorCodes.UNKNOWN_PACK, ErrorCodes.UNKNOWN_OFFER, ErrorCodes.BILLING_UNAVAILABLE,
+                        ErrorCodes.PRICING_UNAVAILABLE,
                         ErrorCodes.WORD_SERVICE_UNAVAILABLE, ErrorCodes.SERVICE_UNAVAILABLE,
                         ErrorCodes.MODEL_NOT_LOADED, ErrorCodes.NOT_FOUND, ErrorCodes.HTTP_ERROR));
     }
@@ -107,6 +113,14 @@ class ConstantsTest {
         assertTrue(r.flags().contains(ExplainFlags.CONFIDENCE_UNAVAILABLE));
         assertFalse(List.of(SelfCorrectionTypes.REPEAT, SelfCorrectionTypes.RESTART)
                 .contains(r.selfCorrections().get(2).type()));
+    }
+
+    @Test
+    void parsedPurchaseStatusesCompareWithTheConstants() {
+        server.reply(200, Fixtures.PURCHASES);
+        PurchasesResult r = client().purchases();
+        assertEquals(PurchaseStatuses.PAYMENT_PENDING, r.purchases().get(0).status());
+        assertEquals(PurchaseStatuses.PAID, r.purchases().get(1).status());
     }
 
     @Test

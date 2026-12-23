@@ -107,6 +107,34 @@ final class Fixtures {
 
     static final String HEALTH_LOADING = "{\"status\":\"loading\",\"detail\":null,\"word_service\":\"down\"," + META + "}";
 
+    static final String PRICING = "{\"currency\":\"usd\",\"price_book_version\":2,\"free_minutes\":30,"
+            + "\"free_minutes_need_card\":false,"
+            + "\"billing\":{\"unit\":\"second\",\"minimum_seconds\":1,\"round_up_to_seconds\":1},"
+            + "\"packs\":[{\"code\":\"starter\",\"name\":\"Starter\",\"minutes\":200,\"price_cents\":1000,"
+            + "\"price_usd\":\"10.00\",\"rate_cents_per_minute\":\"5\",\"rate_usd_per_minute\":\"0.05\"},"
+            + "{\"code\":\"school\",\"name\":\"School\",\"minutes\":5000,\"price_cents\":20000,"
+            + "\"price_usd\":\"200.00\",\"rate_cents_per_minute\":\"4\",\"rate_usd_per_minute\":\"0.04\"}],"
+            + "\"expiry\":{\"months\":12,\"applies_to_free_minutes\":true}}";
+
+    static final String OFFERS = "{\"offers\":[{\"id\":\"6f1c2a9e-1b2c-4d3e-8f90-123456789abc\",\"name\":\"District 50k\","
+            + "\"minutes\":50000,\"rate_usd_per_minute\":\"0.035\",\"price_usd\":\"1750.00\",\"last_buy_on\":\"2027-01-31\"},"
+            + "{\"id\":\"0a0b0c0d-0000-4000-8000-000000000001\",\"name\":\"Pilot\",\"minutes\":1000,"
+            + "\"rate_usd_per_minute\":\"0.04\",\"price_usd\":\"40.00\",\"last_buy_on\":null}],\"usage\":" + USAGE + "}";
+
+    static final String PURCHASES = "{\"purchases\":[{\"checkout_id\":\"9d8c7b6a-0000-4000-8000-00000000000a\","
+            + "\"pack_code\":null,\"offer_id\":\"6f1c2a9e-1b2c-4d3e-8f90-123456789abc\",\"name\":\"District 50k\","
+            + "\"minutes\":50000,\"price_usd\":\"1750.00\",\"status\":\"payment_pending\","
+            + "\"created_at\":\"2026-12-20T10:15:00+00:00\",\"paid_at\":null},"
+            + "{\"checkout_id\":\"9d8c7b6a-0000-4000-8000-00000000000b\",\"pack_code\":\"starter\",\"offer_id\":null,"
+            + "\"name\":\"Starter\",\"minutes\":200,\"price_usd\":\"10.00\",\"status\":\"paid\","
+            + "\"created_at\":\"2026-12-01T09:00:00+00:00\",\"paid_at\":\"2026-12-01T09:02:30+00:00\"}],"
+            + "\"usage\":" + USAGE + "}";
+
+    static final String CHECKOUT = "{\"checkout_id\":\"9d8c7b6a-0000-4000-8000-00000000000c\","
+            + "\"checkout_url\":\"https://checkout.stripe.com/c/pay/cs_test_abc\","
+            + "\"purchase\":{\"pack_code\":\"starter\",\"offer_id\":null,\"name\":\"Starter\",\"minutes\":200,"
+            + "\"price_usd\":\"10.00\",\"price_book_version\":2},\"usage\":" + USAGE + "}";
+
     static String error(String code, String message, String extra) {
         return "{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"" + (extra == null ? "" : "," + extra)
                 + "}," + META + "}";

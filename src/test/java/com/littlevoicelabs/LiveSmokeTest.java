@@ -70,6 +70,55 @@ class LiveSmokeTest {
     }
 
     @Test
+    void pricingNeedsNoKey() {
+        PricingResult p = LittleVoice.builder()
+                .baseUrl(System.getenv("LITTLEVOICE_LIVE_BASE_URL")).apiKey(null).build().pricing();
+        assertFalse(p.packs().isEmpty());
+        assertNotNull(p.currency());
+        assertTrue(p.packs().stream().allMatch(pack -> new java.math.BigDecimal(pack.rateUsdPerMinute()).signum() > 0));
+        System.out.println("pricing: " + p.packs().size() + " packs, " + p.freeMinutes() + " free minutes");
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_API_KEY", matches = ".+")
+    void offers() {
+        OffersResult r = client().offers();
+        assertNotNull(r.usage());
+        System.out.println("offers: " + r.offers().size());
+    }
+
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_API_KEY", matches = ".+")
+    void purchases() {
+        PurchasesResult r = client().purchases();
+        assertNotNull(r.usage());
+        System.out.println("purchases: " + r.purchases().size());
+    }
+
+    /**
+     * Production can't sell minutes yet, so the server refuses before creating anything. Set
+     * LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE=1 only against a server where that is true.
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE", matches = "1")
+    void checkoutIsUnavailableAndNotRetried() {
+        int[] sends = {0};
+        java.net.http.HttpClient real = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL).build();
+        LittleVoice lv = LittleVoice.builder()
+                .baseUrl(System.getenv("LITTLEVOICE_LIVE_BASE_URL"))
+                .apiKey(System.getenv("LITTLEVOICE_API_KEY"))
+                .httpClient(new CountingHttpClient(real, sends))
+                .build();
+        ApiException e = org.junit.jupiter.api.Assertions.assertThrows(ApiException.class,
+                () -> lv.checkout(CheckoutRequest.pack("starter")));
+        assertEquals(ErrorCodes.BILLING_UNAVAILABLE, e.getCode());
+        assertEquals(503, e.getStatus());
+        assertEquals(1, sends[0]);
+        System.out.println("checkout: " + e);
+    }
+
+    @Test
     @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_READ", matches = "1")
     void read() {
         Samples.ReadingSample sample = Samples.reading();
