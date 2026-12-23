@@ -345,8 +345,9 @@ docker run --rm -u $(id -u):$(id -g) -e GRADLE_USER_HOME=/work/.gradle-home \
 Unit tests run against an in-process fake server. Live smoke tests use the bundled samples and run
 only when `LITTLEVOICE_LIVE_BASE_URL` is set; the read, transcribe and explain live tests also need
 `LITTLEVOICE_LIVE_READ=1`. The offers and purchases live tests need `LITTLEVOICE_API_KEY`; the
-checkout live test runs only with `LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE=1`, against a server that
-can't sell minutes yet, and expects one request answered 503 `billing_unavailable`.
+checkout live test is opt-in: it also needs `LITTLEVOICE_LIVE_CHECKOUT=1`. It expects one request
+answered 503 `billing_unavailable`, so set it only against a server that can't sell minutes yet;
+once Stripe is switched on there, the test would open a real checkout session.
 
 ## License
 

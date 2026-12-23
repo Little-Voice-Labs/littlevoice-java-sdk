@@ -96,11 +96,12 @@ class LiveSmokeTest {
     }
 
     /**
-     * Production can't sell minutes yet, so the server refuses before creating anything. Set
-     * LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE=1 only against a server where that is true.
+     * Opt-in: also needs LITTLEVOICE_LIVE_CHECKOUT=1. Production can't sell minutes yet, so the
+     * server refuses before creating anything; once Stripe is switched on this would open a real
+     * checkout session, so set it only against a server that can't sell minutes.
      */
     @Test
-    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_CHECKOUT_UNAVAILABLE", matches = "1")
+    @EnabledIfEnvironmentVariable(named = "LITTLEVOICE_LIVE_CHECKOUT", matches = "1")
     void checkoutIsUnavailableAndNotRetried() {
         int[] sends = {0};
         java.net.http.HttpClient real = java.net.http.HttpClient.newBuilder()
