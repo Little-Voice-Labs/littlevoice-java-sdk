@@ -9,6 +9,8 @@ import java.util.List;
  * decision.
  *
  * @param littlevoiceVersion    server version
+ * @param passage               the passage as sent, punctuation included; {@code words} has one
+ *                              entry per word of it, in order
  * @param passageWords          words in the passage
  * @param attemptedWords        words attempted
  * @param correctWords          words read correctly
@@ -35,6 +37,7 @@ import java.util.List;
  */
 public record ReadResult(
         String littlevoiceVersion,
+        String passage,
         int passageWords,
         int attemptedWords,
         int correctWords,

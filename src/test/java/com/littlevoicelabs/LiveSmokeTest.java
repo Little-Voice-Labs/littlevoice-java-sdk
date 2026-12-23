@@ -124,6 +124,7 @@ class LiveSmokeTest {
     void read() {
         Samples.ReadingSample sample = Samples.reading();
         ReadResult r = client().read(sample.audio(), sample.passage());
+        assertEquals(sample.passage(), r.passage());
         assertEquals(20, r.passageWords());
         assertTrue(r.words().stream().anyMatch(w -> "mat".equals(w.word())
                 && ReadWordResults.SUBSTITUTION.equals(w.result())

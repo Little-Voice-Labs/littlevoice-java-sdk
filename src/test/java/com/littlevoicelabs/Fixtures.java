@@ -38,7 +38,7 @@ final class Fixtures {
             + "\"symbols\":[{\"symbol\":\"ʃ\",\"start\":0.1,\"end\":0.2}],\"duration_s\":0.8,\"inference_s\":0.1,\"processing_s\":0.2}";
 
     static final String READ = "{"
-            + "\"littlevoice_version\":\"0.4.0\",\"passage_words\":4,\"attempted_words\":4,\"correct_words\":3,"
+            + "\"littlevoice_version\":\"0.4.0\",\"passage\":\"Sam has a dog.\",\"passage_words\":4,\"attempted_words\":4,\"correct_words\":3,"
             + "\"possible_misread_words\":1,\"accuracy\":0.75,\"words_correct_per_minute\":42.5,\"reading_seconds\":4.2,"
             + "\"words\":[{\"index\":0,\"word\":\"Sam\",\"result\":\"correct\",\"expected_ipa\":\"s æ m\",\"heard_ipa\":\"s æ m\",\"score\":88,\"start\":0.1,\"end\":0.4},"
             + "{\"index\":1,\"word\":\"has\",\"result\":\"possible_misread\",\"score\":30,\"word_model\":\"correct\",\"sounded_like\":{\"z\":\"s\"},\"start\":0.5,\"end\":0.8},"

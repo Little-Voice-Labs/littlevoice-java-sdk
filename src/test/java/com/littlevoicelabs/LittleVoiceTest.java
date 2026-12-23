@@ -520,6 +520,7 @@ class LittleVoiceTest {
         ReadResult r = client().build().read(ReadRequest.builder().audio(AUDIO).passage("Sam has a dog").build());
         assertEquals(42.5, r.wordsCorrectPerMinute());
         assertEquals(0.75, r.accuracy());
+        assertEquals("Sam has a dog.", r.passage());
         assertEquals(4, r.passageWords());
         assertEquals("possible_misread", r.words().get(1).result());
         assertEquals("correct", r.words().get(1).wordModel());

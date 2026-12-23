@@ -34,7 +34,7 @@ lv.score(ScoreRequest.builder().audio("ship.wav").text("ship").scores(true).buil
 
 // Read a passage
 lv.read(Samples.reading().audio(), Samples.reading().passage());
-//   accuracy(), wordsCorrectPerMinute(), words(): result "substitution", said "hat" for "mat"
+//   passage(), accuracy(), wordsCorrectPerMinute(), words(): result "substitution", said "hat" for "mat"
 
 // Explain your thinking: the child's words and features, not scores
 lv.explain(ExplainRequest.builder().audio("explanation.webm")
