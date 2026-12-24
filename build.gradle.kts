@@ -102,8 +102,8 @@ publishing {
                 developers {
                     developer {
                         id.set("littlevoicelabs")
-                        name.set("Little Voice Labs")
-                        organization.set("Little Voice Labs")
+                        name.set("Little Voice LLC")
+                        organization.set("Little Voice LLC")
                         organizationUrl.set("https://littlevoicelabs.com")
                     }
                 }
