@@ -93,8 +93,29 @@ publishing {
                 name.set("Little Voice Java SDK")
                 description.set(project.description)
                 url.set("https://littlevoicelabs.com")
-                // TODO: add <licenses> once the owner chooses a license.
-                // TODO: add <developers> and <scm> before publishing to Maven Central.
+                licenses {
+                    license {
+                        name.set("MIT License")
+                        url.set("https://opensource.org/licenses/MIT")
+                    }
+                }
+                developers {
+                    developer {
+                        id.set("littlevoicelabs")
+                        name.set("Little Voice Labs")
+                        organization.set("Little Voice Labs")
+                        organizationUrl.set("https://littlevoicelabs.com")
+                    }
+                }
+                scm {
+                    url.set("https://github.com/Little-Voice-Labs/littlevoice-java-sdk")
+                    connection.set("scm:git:https://github.com/Little-Voice-Labs/littlevoice-java-sdk.git")
+                    developerConnection.set("scm:git:ssh://git@github.com/Little-Voice-Labs/littlevoice-java-sdk.git")
+                }
+                issueManagement {
+                    system.set("GitHub")
+                    url.set("https://github.com/Little-Voice-Labs/littlevoice-java-sdk/issues")
+                }
             }
         }
     }

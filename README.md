@@ -351,4 +351,4 @@ once Stripe is switched on there, the test would open a real checkout session.
 
 ## License
 
-TODO: the license has not been chosen yet.
+MIT. See [LICENSE](LICENSE).
