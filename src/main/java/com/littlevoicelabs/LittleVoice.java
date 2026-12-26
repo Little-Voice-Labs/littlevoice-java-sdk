@@ -624,7 +624,7 @@ public final class LittleVoice {
                     }
                 }
                 retryAfter = parseRetryAfter(response.headers().firstValue("Retry-After").orElse(null));
-                ApiException apiError = apiError(status, text, retryAfter);
+                ApiException apiError = apiError(status, text, retryAfter, apiKey != null);
                 error = apiError;
                 retryable = shouldRetry(apiError) && (retry == Retry.ALL || retry == Retry.NO_429 && status != 429);
             } catch (HttpTimeoutException e) {
@@ -681,7 +681,17 @@ public final class LittleVoice {
         }
     }
 
+    /** Where to get a key: added to a 401 when the client sent none. */
+    static final String SIGNUP_URL = "https://littlevoicelabs.com/signup";
+    static final String NO_KEY_HINT = "No API key was sent: set apiKey on the builder or LITTLEVOICE_API_KEY. "
+            + "Get a key at " + SIGNUP_URL
+            + " (30 free minutes; sign up with a work email, then create a key on your dashboard).";
+
     static ApiException apiError(int status, String text, Double retryAfter) {
+        return apiError(status, text, retryAfter, true);
+    }
+
+    static ApiException apiError(int status, String text, Double retryAfter, boolean hasKey) {
         JsonNode tree = tryParse(text).orElse(null);
         JsonNode err = tree != null && tree.isObject() ? tree.get("error") : null;
         String code;
@@ -706,6 +716,9 @@ public final class LittleVoice {
             code = ErrorCodes.HTTP_ERROR;
             String snippet = truncate(text);
             message = "HTTP " + status + (snippet.isBlank() ? "" : ": " + snippet);
+        }
+        if (status == 401 && !hasKey) {
+            message = message + " " + NO_KEY_HINT;
         }
         switch (status) {
             case 401:

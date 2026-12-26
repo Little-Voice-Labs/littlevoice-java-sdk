@@ -844,6 +844,9 @@ class LittleVoiceTest {
                 () -> LittleVoice.builder().apiKey(null).baseUrl(server.url()).build().offers());
         assertEquals(ErrorCodes.INVALID_API_KEY, e.getCode());
         assertEquals(1, server.count());
+        assertTrue(e.getMessage().startsWith("Custom offers need an API key."));
+        assertTrue(e.getMessage().contains("LITTLEVOICE_API_KEY"));
+        assertTrue(e.getMessage().contains("https://littlevoicelabs.com/signup"));
     }
 
     @Test
